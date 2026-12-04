@@ -120,12 +120,12 @@ _Parsed _imageExportPartsFromMessage(
   ChatMessage message, {
   String? textOverride,
 }) {
-  final images = <String>[];
+  final images = <ImagePart>[];
   final docs = <_DocRef>[];
   for (final part in message.parts) {
     if (part is ImagePart) {
       final uri = part.uri.trim();
-      if (uri.isNotEmpty) images.add(uri);
+      if (uri.isNotEmpty) images.add(part);
     } else if (part is FilePart) {
       docs.add(
         _DocRef(
@@ -146,6 +146,7 @@ Future<void> _writeExportBlocks(
   required bool includeThinking,
   required bool includeTools,
   required String thinkingLabel,
+  required String deletedImageLabel,
   required String Function(int) quoteMarker,
   required bool markdown,
   UiMessageText? uiText,
@@ -203,6 +204,9 @@ Future<void> _writeExportBlocks(
             : ordinary(start, end);
         if (body.isEmpty) continue;
         buf.writeln(body);
+        buf.writeln('');
+      case ImagePart() when part == ImagePart.deleted:
+        buf.writeln(deletedImageLabel);
         buf.writeln('');
       case ImagePart(:final uri):
         final trimmed = uri.trim();
@@ -285,6 +289,9 @@ Future<String> exportMessageBlocksForTesting(
     includeThinking: showThinkingAndToolCards,
     includeTools: showThinkingAndToolCards,
     thinkingLabel: 'Thinking',
+    deletedImageLabel: lookupAppLocalizations(
+      locale,
+    ).storageAttachmentImageDeleted,
     quoteMarker: lookupAppLocalizations(locale).selectionQuoteMarker,
     markdown: markdown,
     uiText: uiText,
@@ -942,6 +949,7 @@ Future<void> exportChatMessagesMarkdown(
         includeThinking: includeThinking,
         includeTools: showThinkingAndToolCards,
         thinkingLabel: thinkingLabel,
+        deletedImageLabel: l10n.storageAttachmentImageDeleted,
         quoteMarker: l10n.selectionQuoteMarker,
         uiText: captures.projections[msg.id],
         markdown: true,
@@ -1072,6 +1080,7 @@ Future<void> exportChatMessagesTxt(
         includeThinking: includeThinking,
         includeTools: showThinkingAndToolCards,
         thinkingLabel: thinkingLabel,
+        deletedImageLabel: l10n.storageAttachmentImageDeleted,
         quoteMarker: l10n.selectionQuoteMarker,
         uiText: captures.projections[msg.id],
         markdown: false,
@@ -1136,6 +1145,7 @@ Future<void> exportChatMessagesImage(
   required List<ChatMessage> messages,
   bool showThinkingAndToolCards = false,
   bool expandThinkingContent = false,
+  bool? collapseThinkingSteps,
 }) async {
   try {
     final uiCaptures = await captureUiExportMessages(context, messages);
@@ -1150,6 +1160,7 @@ Future<void> exportChatMessagesImage(
         uiCaptures: uiCaptures,
         showThinkingAndToolCards: showThinkingAndToolCards,
         expandThinkingContent: expandThinkingContent,
+        collapseThinkingSteps: collapseThinkingSteps,
       );
     });
     if (file == null) throw 'render error';
@@ -1179,6 +1190,7 @@ Future<_ExportedImageResult?> _renderAndSaveMessageImage(
   required UiExportCapture uiCaptures,
   bool showThinkingAndToolCards = false,
   bool expandThinkingContent = false,
+  bool? collapseThinkingSteps,
 }) async {
   message = uiCaptures.messages.single;
   final theme = Theme.of(context);
@@ -1220,6 +1232,7 @@ Future<_ExportedImageResult?> _renderAndSaveMessageImage(
         chatFontScale: settings.chatFontScale,
         showThinkingAndToolCards: showThinkingAndToolCards,
         expandThinkingContent: expandThinkingContent,
+        collapseThinkingSteps: collapseThinkingSteps,
         isDesktop: isDesktop,
       ),
     ),
@@ -1244,6 +1257,7 @@ Future<_ExportedImageResult?> _renderAndSaveChatImage(
   required UiExportCapture uiCaptures,
   bool showThinkingAndToolCards = false,
   bool expandThinkingContent = false,
+  bool? collapseThinkingSteps,
 }) async {
   messages = uiCaptures.messages;
   final theme = Theme.of(context);
@@ -1287,6 +1301,7 @@ Future<_ExportedImageResult?> _renderAndSaveChatImage(
         timestamp: conversation.updatedAt,
         showThinkingAndToolCards: showThinkingAndToolCards,
         expandThinkingContent: expandThinkingContent,
+        collapseThinkingSteps: collapseThinkingSteps,
         isDesktop: isDesktop,
       ),
     ),
@@ -1624,6 +1639,88 @@ Future<void> showChatExportSheet(
   );
 }
 
+mixin _ThinkingExportOptions<T extends StatefulWidget> on State<T> {
+  bool _showThinkingAndToolCards = false;
+  bool _expandThinkingContent = false;
+  bool? _collapseThinkingSteps;
+
+  Widget _buildThinkingOptions(BuildContext parentContext) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        children: [
+          _buildSwitchRow(
+            context,
+            title: l10n.messageExportSheetShowThinkingAndToolCards,
+            value: _showThinkingAndToolCards,
+            onChanged: (show) => setState(() {
+              _showThinkingAndToolCards = show;
+              if (show) {
+                _collapseThinkingSteps = parentContext
+                    .read<SettingsProvider>()
+                    .collapseThinkingSteps;
+              } else {
+                _expandThinkingContent = false;
+                _collapseThinkingSteps = null;
+              }
+            }),
+          ),
+          _buildSwitchRow(
+            context,
+            title: l10n.messageExportSheetExpandAllSteps,
+            value: _collapseThinkingSteps == false,
+            onChanged: _showThinkingAndToolCards
+                ? (expand) => setState(() => _collapseThinkingSteps = !expand)
+                : null,
+          ),
+          _buildSwitchRow(
+            context,
+            title: l10n.messageExportSheetShowThinkingContent,
+            value: _expandThinkingContent,
+            onChanged: _showThinkingAndToolCards
+                ? (expand) => setState(() => _expandThinkingContent = expand)
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSwitchRow(
+    BuildContext context, {
+    required String title,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final isEnabled = onChanged != null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 14,
+                color: isEnabled
+                    ? cs.onSurface
+                    : cs.onSurface.withValues(alpha: 0.4),
+              ),
+            ),
+          ),
+          IosSwitch(
+            value: value,
+            onChanged: onChanged,
+            activeColor: cs.primary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // Desktop dialog: single message export
 class _ExportDialog extends StatefulWidget {
   const _ExportDialog({required this.message, required this.parentContext});
@@ -1634,10 +1731,9 @@ class _ExportDialog extends StatefulWidget {
   State<_ExportDialog> createState() => _ExportDialogState();
 }
 
-class _ExportDialogState extends State<_ExportDialog> {
+class _ExportDialogState extends State<_ExportDialog>
+    with _ThinkingExportOptions<_ExportDialog> {
   final bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   Future<void> _onExportMarkdown() async {
     if (_exporting) return;
@@ -1713,6 +1809,9 @@ class _ExportDialogState extends State<_ExportDialog> {
 
   Future<void> _onExportImage() async {
     if (_exporting) return;
+    final showThinkingAndToolCards = _showThinkingAndToolCards;
+    final expandThinkingContent = _expandThinkingContent;
+    final collapseThinkingSteps = _collapseThinkingSteps;
     try {
       final pctx = widget.parentContext;
       final uiCaptures = await captureUiExportMessages(pctx, [widget.message]);
@@ -1727,8 +1826,9 @@ class _ExportDialogState extends State<_ExportDialog> {
           widget.message,
           progress: progress,
           uiCaptures: uiCaptures,
-          showThinkingAndToolCards: _showThinkingAndToolCards,
-          expandThinkingContent: _expandThinkingContent,
+          showThinkingAndToolCards: showThinkingAndToolCards,
+          expandThinkingContent: expandThinkingContent,
+          collapseThinkingSteps: collapseThinkingSteps,
         );
       });
       if (file == null) throw 'render error';
@@ -1827,36 +1927,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                           onTap: _exporting ? null : _onExportImage,
                         ),
                         const SizedBox(height: 8),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Column(
-                            children: [
-                              _buildSwitchRow(
-                                context,
-                                title: l10n
-                                    .messageExportSheetShowThinkingAndToolCards,
-                                value: _showThinkingAndToolCards,
-                                onChanged: (v) {
-                                  setState(() {
-                                    _showThinkingAndToolCards = v;
-                                    if (!v) _expandThinkingContent = false;
-                                  });
-                                },
-                              ),
-                              _buildSwitchRow(
-                                context,
-                                title:
-                                    l10n.messageExportSheetShowThinkingContent,
-                                value: _expandThinkingContent,
-                                onChanged: _showThinkingAndToolCards
-                                    ? (v) => setState(
-                                        () => _expandThinkingContent = v,
-                                      )
-                                    : null,
-                              ),
-                            ],
-                          ),
-                        ),
+                        _buildThinkingOptions(widget.parentContext),
                       ],
                     ),
                   ),
@@ -1865,39 +1936,6 @@ class _ExportDialogState extends State<_ExportDialog> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled
-                    ? cs.onSurface
-                    : cs.onSurface.withValues(alpha: 0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
       ),
     );
   }
@@ -1918,11 +1956,10 @@ class _BatchExportDialog extends StatefulWidget {
   State<_BatchExportDialog> createState() => _BatchExportDialogState();
 }
 
-class _BatchExportDialogState extends State<_BatchExportDialog> {
+class _BatchExportDialogState extends State<_BatchExportDialog>
+    with _ThinkingExportOptions<_BatchExportDialog> {
   final _scrollController = ScrollController();
   bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   @override
   void dispose() {
@@ -1971,6 +2008,7 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
       messages: widget.messages,
       showThinkingAndToolCards: _showThinkingAndToolCards,
       expandThinkingContent: _expandThinkingContent,
+      collapseThinkingSteps: _collapseThinkingSteps,
     );
   }
 
@@ -2046,36 +2084,7 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
                           onTap: _exporting ? null : _onExportImage,
                         ),
                         const SizedBox(height: 8),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Column(
-                            children: [
-                              _buildSwitchRow(
-                                context,
-                                title: l10n
-                                    .messageExportSheetShowThinkingAndToolCards,
-                                value: _showThinkingAndToolCards,
-                                onChanged: (v) {
-                                  setState(() {
-                                    _showThinkingAndToolCards = v;
-                                    if (!v) _expandThinkingContent = false;
-                                  });
-                                },
-                              ),
-                              _buildSwitchRow(
-                                context,
-                                title:
-                                    l10n.messageExportSheetShowThinkingContent,
-                                value: _expandThinkingContent,
-                                onChanged: _showThinkingAndToolCards
-                                    ? (v) => setState(
-                                        () => _expandThinkingContent = v,
-                                      )
-                                    : null,
-                              ),
-                            ],
-                          ),
-                        ),
+                        _buildThinkingOptions(widget.parentContext),
                       ],
                     ),
                   ),
@@ -2084,39 +2093,6 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled
-                    ? cs.onSurface
-                    : cs.onSurface.withValues(alpha: 0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
       ),
     );
   }
@@ -2145,11 +2121,10 @@ class _BatchExportSheet extends StatefulWidget {
   State<_BatchExportSheet> createState() => _BatchExportSheetState();
 }
 
-class _BatchExportSheetState extends State<_BatchExportSheet> {
+class _BatchExportSheetState extends State<_BatchExportSheet>
+    with _ThinkingExportOptions<_BatchExportSheet> {
   final DraggableScrollableController _ctrl = DraggableScrollableController();
   bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   @override
   void dispose() {
@@ -2200,6 +2175,7 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
       messages: widget.messages,
       showThinkingAndToolCards: _showThinkingAndToolCards,
       expandThinkingContent: _expandThinkingContent,
+      collapseThinkingSteps: _collapseThinkingSteps,
     );
   }
 
@@ -2275,39 +2251,7 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
                   ),
                   const SizedBox(height: 8),
                   // Image export options
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Column(
-                      children: [
-                        _buildSwitchRow(
-                          context,
-                          title:
-                              l10n.messageExportSheetShowThinkingAndToolCards,
-                          value: _showThinkingAndToolCards,
-                          onChanged: (v) {
-                            setState(() {
-                              _showThinkingAndToolCards = v;
-                              if (!v) {
-                                _expandThinkingContent = false;
-                              }
-                            });
-                          },
-                        ),
-                        _buildSwitchRow(
-                          context,
-                          title: l10n.messageExportSheetShowThinkingContent,
-                          value: _expandThinkingContent,
-                          onChanged: _showThinkingAndToolCards
-                              ? (v) {
-                                  setState(() {
-                                    _expandThinkingContent = v;
-                                  });
-                                }
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
+                  _buildThinkingOptions(widget.parentContext),
                 ],
               ),
             ),
@@ -2316,46 +2260,12 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
       ),
     );
   }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled
-                    ? cs.onSurface
-                    : cs.onSurface.withValues(alpha: 0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _ExportSheetState extends State<_ExportSheet> {
+class _ExportSheetState extends State<_ExportSheet>
+    with _ThinkingExportOptions<_ExportSheet> {
   final DraggableScrollableController _ctrl = DraggableScrollableController();
   bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   @override
   void dispose() {
@@ -2438,6 +2348,9 @@ class _ExportSheetState extends State<_ExportSheet> {
   Future<void> _onExportImage() async {
     if (_exporting) return;
     setState(() => _exporting = true);
+    final showThinkingAndToolCards = _showThinkingAndToolCards;
+    final expandThinkingContent = _expandThinkingContent;
+    final collapseThinkingSteps = _collapseThinkingSteps;
     try {
       final pctx = widget.parentContext;
       final uiCaptures = await captureUiExportMessages(pctx, [widget.message]);
@@ -2449,8 +2362,9 @@ class _ExportSheetState extends State<_ExportSheet> {
           widget.message,
           progress: progress,
           uiCaptures: uiCaptures,
-          showThinkingAndToolCards: _showThinkingAndToolCards,
-          expandThinkingContent: _expandThinkingContent,
+          showThinkingAndToolCards: showThinkingAndToolCards,
+          expandThinkingContent: expandThinkingContent,
+          collapseThinkingSteps: collapseThinkingSteps,
         );
       });
       if (file == null) throw 'render error';
@@ -2550,77 +2464,12 @@ class _ExportSheetState extends State<_ExportSheet> {
                   ),
                   const SizedBox(height: 8),
                   // Image export options
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Column(
-                      children: [
-                        _buildSwitchRow(
-                          context,
-                          title:
-                              l10n.messageExportSheetShowThinkingAndToolCards,
-                          value: _showThinkingAndToolCards,
-                          onChanged: (v) {
-                            setState(() {
-                              _showThinkingAndToolCards = v;
-                              if (!v) {
-                                _expandThinkingContent = false;
-                              }
-                            });
-                          },
-                        ),
-                        _buildSwitchRow(
-                          context,
-                          title: l10n.messageExportSheetShowThinkingContent,
-                          value: _expandThinkingContent,
-                          onChanged: _showThinkingAndToolCards
-                              ? (v) {
-                                  setState(() {
-                                    _expandThinkingContent = v;
-                                  });
-                                }
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
+                  _buildThinkingOptions(widget.parentContext),
                 ],
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled
-                    ? cs.onSurface
-                    : cs.onSurface.withValues(alpha: 0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
       ),
     );
   }
@@ -2660,6 +2509,7 @@ class _ExportedMessageCard extends StatelessWidget {
     required this.chatFontScale,
     this.showThinkingAndToolCards = false,
     this.expandThinkingContent = false,
+    this.collapseThinkingSteps,
     this.isDesktop = false,
   });
   final ChatMessage message;
@@ -2668,6 +2518,7 @@ class _ExportedMessageCard extends StatelessWidget {
   final double chatFontScale;
   final bool showThinkingAndToolCards;
   final bool expandThinkingContent;
+  final bool? collapseThinkingSteps;
   final bool isDesktop;
 
   @override
@@ -2782,6 +2633,7 @@ class _ExportedMessageCard extends StatelessWidget {
               hideStreamingIndicator: true,
               showThinkingCards: showThinkingAndToolCards,
               showToolCards: showThinkingAndToolCards,
+              collapseThinkingSteps: collapseThinkingSteps,
             ),
             SizedBox(height: isDesktop ? 12.0 : 16.0),
             _ExportDisclaimer(isDesktop: isDesktop),
@@ -2801,6 +2653,7 @@ class _ExportedChatImage extends StatelessWidget {
     required this.timestamp,
     this.showThinkingAndToolCards = false,
     this.expandThinkingContent = false,
+    this.collapseThinkingSteps,
     this.isDesktop = false,
   });
   final String conversationTitle;
@@ -2810,6 +2663,7 @@ class _ExportedChatImage extends StatelessWidget {
   final DateTime timestamp;
   final bool showThinkingAndToolCards;
   final bool expandThinkingContent;
+  final bool? collapseThinkingSteps;
   final bool isDesktop;
 
   @override
@@ -2866,6 +2720,7 @@ class _ExportedChatImage extends StatelessWidget {
                   cs: cs,
                   showThinkingAndToolCards: showThinkingAndToolCards,
                   expandThinkingContent: expandThinkingContent,
+                  collapseThinkingSteps: collapseThinkingSteps,
                   isDesktop: isDesktop,
                 ),
                 SizedBox(height: isDesktop ? 6.0 : 8.0),
@@ -2886,12 +2741,14 @@ class _ExportedBubble extends StatelessWidget {
     required this.cs,
     this.showThinkingAndToolCards = false,
     this.expandThinkingContent = false,
+    this.collapseThinkingSteps,
     this.isDesktop = false,
   });
   final ChatMessage message;
   final ColorScheme cs;
   final bool showThinkingAndToolCards;
   final bool expandThinkingContent;
+  final bool? collapseThinkingSteps;
   final bool isDesktop;
 
   @override
@@ -2932,8 +2789,11 @@ class _ExportedBubble extends StatelessWidget {
     );
     final mdText = StringBuffer();
     if (parsed.text.isNotEmpty) mdText.writeln(_softBreakMd(parsed.text));
-    for (final p in parsed.images) {
-      mdText.writeln('\n![](${SandboxPathResolver.fix(p)})\n');
+    for (final image in parsed.images) {
+      final label = image == ImagePart.deleted
+          ? AppLocalizations.of(context)!.storageAttachmentImageDeleted
+          : '![](${SandboxPathResolver.fix(image.uri.trim())})';
+      mdText.writeln('\n$label\n');
     }
     for (final d in parsed.docs) {
       mdText.writeln('\n- ${d.fileName}  `(${d.mime})`');
@@ -2993,6 +2853,7 @@ class _ExportedBubble extends StatelessWidget {
             hideStreamingIndicator: true,
             showThinkingCards: showThinkingAndToolCards,
             showToolCards: showThinkingAndToolCards,
+            collapseThinkingSteps: collapseThinkingSteps,
           ),
         ),
       );
@@ -3136,7 +2997,7 @@ Future<void> _runWithExportingOverlay(
 
 class _Parsed {
   final String text;
-  final List<String> images;
+  final List<ImagePart> images;
   final List<_DocRef> docs;
   _Parsed(this.text, this.images, this.docs);
 }

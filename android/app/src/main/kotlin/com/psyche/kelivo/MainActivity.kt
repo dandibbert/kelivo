@@ -5,10 +5,13 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.content.Intent
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.os.StatFs
+import android.provider.OpenableColumns
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
+import com.psyche.kelivo.input.PromptInputPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.embedding.android.FlutterView
@@ -19,7 +22,9 @@ import com.crazecoder.openfile.OpenFilePlugin
 import com.dexterous.flutterlocalnotifications.FlutterLocalNotificationsPlugin
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.Locale
 
@@ -28,6 +33,7 @@ class MainActivity : FlutterActivity() {
     private var reusedEngine = false
     private val highRefreshRate by lazy { HighRefreshRateController(window) }
     private var selectionMenu: AndroidSelectionMenu? = null
+    private var promptInput: PromptInputPlugin? = null
 
     override fun provideFlutterEngine(context: android.content.Context): FlutterEngine {
         reusedEngine = kelivo.hasEngine
@@ -63,6 +69,7 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (selectionMenu?.handleBack() == true) return
+        if (kelivo.safeLaunch.handleBack()) return
         super.onBackPressed()
     }
 
@@ -76,6 +83,29 @@ class MainActivity : FlutterActivity() {
         COMMITTED,
         DISCARDED,
     }
+
+    private class BackupCopy(val id: Int) {
+        val probe = CancellationSignal()
+        @Volatile var cancelled = false
+            private set
+        var started = false
+        private var writing = false
+
+        @Synchronized fun claimWrite(): Boolean {
+            if (cancelled) return false
+            writing = true
+            return true
+        }
+
+        // Once writing is claimed, the worker owns completion through rollback.
+        // During a read-only probe the caller can release the request immediately.
+        @Synchronized fun cancel(): Boolean {
+            if (!cancelled && started && !writing) Thread { probe.cancel() }.start()
+            cancelled = true
+            return !writing
+        }
+    }
+    private var backupCopy: BackupCopy? = null
 
     private val processTextChannelName = "app.process_text"
     private val fileSaveChannelName = "app.file_save"
@@ -99,13 +129,19 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        forwardCachedProcessTextLaunch(reusedEngine, savedInstanceState, intent, processTextChannel)
+        forwardCachedProcessTextLaunch(
+            reusedEngine, savedInstanceState, intent, processTextChannel, kelivo.safeLaunch::deferText,
+        )
         (kelivo.engine.plugins.get(FlutterLocalNotificationsPlugin::class.java) as? FlutterLocalNotificationsPlugin)?.let {
             forwardCachedNotificationLaunch(reusedEngine, savedInstanceState, intent, it)
         }
-        kelivo.backgroundRuntime.receiveConversation(intent)
+        kelivo.backgroundRuntime.receiveConversation(intent, kelivo.safeLaunch.recovering)
         receivedShare = savedInstanceState?.getBoolean("kelivo.receivedShare") == true
-        if (!receivedShare) receivedShare = incomingShareHandler?.receive(intent) == true
+        if (!receivedShare) {
+            receivedShare = incomingShareHandler?.receive(
+                intent, fresh = freshCachedLaunch(reusedEngine, savedInstanceState, intent),
+            ) == true
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -120,16 +156,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        kelivo.safeLaunch.attach(this)
         // open_filex clears its handler on Activity detach but only registers
         // it on engine creation. Rebind the retained plugin for each new host.
         openFileChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "open_file")
         val openFilePlugin = flutterEngine.plugins.get(OpenFilePlugin::class.java) as? OpenFilePlugin
         openFileChannel.setMethodCallHandler(openFilePlugin)
         kelivo.messageInput.attachActivity(this)
+        promptInput = PromptInputPlugin(this, flutterEngine.dartExecutor.binaryMessenger) {
+            findViewById<FlutterView>(FlutterActivity.FLUTTER_VIEW_ID)
+        }
         selectionMenu = AndroidSelectionMenu(flutterEngine.dartExecutor.binaryMessenger) {
             findViewById<FlutterView>(FlutterActivity.FLUTTER_VIEW_ID)
         }
-        incomingShareHandler = IncomingShareHandler(this, flutterEngine.dartExecutor.binaryMessenger)
+        incomingShareHandler = IncomingShareHandler(this, flutterEngine.dartExecutor.binaryMessenger, kelivo.safeLaunch)
          OAuthHandler.configure(this, flutterEngine.dartExecutor.binaryMessenger)
          kelivo.backgroundRuntime.attachActivity(this)
          deviceLocalToolsHandler = kelivo.deviceTools.also { it.attachActivity(this) }
@@ -154,6 +194,15 @@ class MainActivity : FlutterActivity() {
             }
             when (call.method) {
                 "saveFileFromPath" -> handleSaveFileFromPath(call.arguments, result)
+                "cancelSave" -> {
+                    val job = backupCopy
+                    if (job != null && job.id == call.arguments) {
+                        val untouched = job.cancel()
+                        if (!job.started) finishActivity(CREATE_DOCUMENT_REQUEST_CODE)
+                        else if (untouched) finishPendingSave(pendingSaveResult) { it.success(false) }
+                    }
+                    result.success(null)
+                }
                 "createWritableFile" -> handleCreateWritableFile(call.arguments, result)
                 "writeWritableFileChunk" -> handleWriteWritableFileChunk(call.arguments, result)
                 "completeWritableFile" -> handleCompleteWritableFile(result)
@@ -183,10 +232,11 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        kelivo.backgroundRuntime.receiveConversation(intent)
+        kelivo.backgroundRuntime.receiveConversation(intent, kelivo.safeLaunch.recovering)
         setIntent(intent)
         receivedShare = incomingShareHandler?.receive(intent) == true
         val text = takeProcessText(intent) ?: return
+        if (kelivo.safeLaunch.deferText(text)) return
         val ch = processTextChannel
         if (ch != null) {
             ch.invokeMethod("onProcessText", text)
@@ -199,7 +249,10 @@ class MainActivity : FlutterActivity() {
         // The shared engine can move to another Activity before this one is
         // destroyed. Remove these handlers during detach, before its new host
         // registers replacements on the same messenger.
+        kelivo.safeLaunch.detach(this)
         kelivo.messageInput.detachActivity(this)
+        promptInput?.dispose()
+        promptInput = null
         selectionMenu?.dispose()
         selectionMenu = null
         deviceLocalToolsHandler?.detachActivity(this)
@@ -212,8 +265,10 @@ class MainActivity : FlutterActivity() {
         fileSaveChannel = null
         deviceStorageChannel?.setMethodCallHandler(null)
         deviceStorageChannel = null
-        finishPendingSave(pendingSaveResult) {
-            it.error("cancelled", "The file picker was closed.", null)
+        if (backupCopy?.cancel() != false) {
+            finishPendingSave(pendingSaveResult) {
+                it.error("cancelled", "The file picker was closed.", null)
+            }
         }
         val stream = pendingWritableStream
         val uri = pendingWritableUri
@@ -288,6 +343,7 @@ class MainActivity : FlutterActivity() {
 
         pendingSaveResult = result
         pendingSaveSourcePath = sourceFile.absolutePath
+        backupCopy = (args?.get("progressId") as? Number)?.let { BackupCopy(it.toInt()) }
 
         try {
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -440,6 +496,7 @@ class MainActivity : FlutterActivity() {
     ) {
         if (expected == null || pendingSaveResult !== expected) return
         pendingSaveResult = null
+        backupCopy = null
         pendingSaveSourcePath = null
         pendingDirectWrite = false
         reply(expected)
@@ -477,30 +534,132 @@ class MainActivity : FlutterActivity() {
             return
         }
 
+        val job = backupCopy
+        if (job?.cancelled == true) {
+            finishPendingSave(result) { it.success(false) }
+            return
+        }
+        job?.started = true
         Thread {
-            try {
-                contentResolver.openOutputStream(destUri)?.use { outputStream ->
-                    FileInputStream(File(sourcePath)).use { inputStream ->
-                        inputStream.copyTo(outputStream, DEFAULT_BUFFER_SIZE)
+            // SAF grants access to a single document. It cannot atomically
+            // replace an existing backup if the copy is cancelled or fails.
+            if (job != null && !isEmptyBackupDestination(destUri, job.probe)) {
+                runOnUiThread {
+                    finishPendingSave(result) {
+                        if (job.cancelled) it.success(false)
+                        else it.error("backup_destination_needs_new_file", "Choose a new backup file.", null)
                     }
-                } ?: throw IllegalStateException("Unable to open destination stream.")
-
-                runOnUiThread {
-                    finishPendingSave(result) { it.success(true) }
                 }
+                return@Thread
+            }
+            if (job != null && !job.claimWrite()) return@Thread
+            var opened = false
+            try {
+                val source = File(sourcePath)
+                FileInputStream(source).use { input ->
+                    if (job?.cancelled == true) throw CancellationException()
+                    contentResolver.openOutputStream(destUri, if (job == null) "w" else "wt")?.use { output ->
+                        opened = true
+                        if (job == null) {
+                            input.copyTo(output)
+                        } else {
+                            copyBackupWithProgress(input, output, source.length(), { job.cancelled }) { written, total ->
+                                runOnUiThread {
+                                    if (backupCopy === job) {
+                                        fileSaveChannel?.invokeMethod("saveProgress", listOf(job.id, written, total))
+                                    }
+                                }
+                            }
+                        }
+                    } ?: throw IllegalStateException("Unable to open destination stream.")
+                }
+                runOnUiThread { finishPendingSave(result) { it.success(true) } }
             } catch (e: Exception) {
+                var failure = e
+                if (job != null && opened) {
+                    try {
+                        // The picker may have returned an existing empty document.
+                        // Restore its contents while preserving its URI and grants.
+                        contentResolver.openOutputStream(destUri, "wt")?.close()
+                            ?: throw IllegalStateException("Unable to clear the incomplete backup.")
+                    } catch (cleanup: Exception) {
+                        cleanup.addSuppressed(e)
+                        failure = cleanup
+                    }
+                }
                 runOnUiThread {
-                    finishPendingSave(result) { it.error("save_failed", e.message, null) }
+                    finishPendingSave(result) {
+                        if (failure is CancellationException) it.success(false)
+                        else it.error("save_failed", failure.message, null)
+                    }
                 }
             }
         }.start()
     }
+
+    private fun isEmptyBackupDestination(uri: Uri, signal: CancellationSignal): Boolean {
+        val size = try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null, signal)?.use { cursor ->
+                val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (column >= 0 && cursor.moveToFirst() && !cursor.isNull(column)) cursor.getLong(column) else null
+            }
+        } catch (_: Exception) { null }
+        if (size != null && size > 0) return false
+        // Cloud providers may omit the size or report zero for existing data.
+        // Only observed EOF is sufficient to open the truncating stream.
+        return try {
+            signal.throwIfCanceled()
+            contentResolver.openAssetFileDescriptor(uri, "r", signal)?.use { asset ->
+                asset.createInputStream().use { input ->
+                    signal.setOnCancelListener { runCatching { input.close() } }
+                    try {
+                        signal.throwIfCanceled()
+                        input.read() == -1
+                    } finally {
+                        signal.setOnCancelListener(null)
+                    }
+                }
+            } == true
+        } catch (_: Exception) { false }
+    }
+}
+
+internal fun copyBackupWithProgress(
+    input: InputStream,
+    output: OutputStream,
+    total: Long,
+    cancelled: () -> Boolean,
+    report: (Long, Long) -> Unit,
+) {
+    val buffer = ByteArray(1024 * 1024)
+    var written = 0L
+    var last = System.nanoTime()
+    report(0, total)
+    while (true) {
+        if (cancelled()) throw CancellationException()
+        val n = input.read(buffer)
+        if (n < 0) break
+        output.write(buffer, 0, n)
+        written += n
+        val now = System.nanoTime()
+        if (written < total && (written == n.toLong() || now - last >= 100_000_000)) {
+            report(written, total)
+            last = now
+        }
+    }
+    check(written == total) { "Incomplete backup copy." }
+    if (cancelled()) throw CancellationException()
+    report(written, total)
+    output.flush()
 }
 
 internal fun fileSaveMimeType(fileName: String): String =
     MimeTypeMap.getSingleton()
         .getMimeTypeFromExtension(File(fileName).extension.lowercase(Locale.ROOT))
         ?: "application/octet-stream"
+
+private fun freshCachedLaunch(reusedEngine: Boolean, state: Bundle?, intent: Intent) =
+    reusedEngine && state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 
 /** Cold launches are read by HomePage; a retained HomePage instead needs an
  * event when Android creates its replacement Activity. Consume the extra so
@@ -510,11 +669,11 @@ internal fun forwardCachedProcessTextLaunch(
     savedState: Bundle?,
     intent: Intent,
     channel: MethodChannel?,
+    defer: (String) -> Boolean = { false },
 ) {
-    if (reusedEngine && savedState == null && channel != null &&
-        intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
-        takeProcessText(intent)?.let { channel.invokeMethod("onProcessText", it) }
-    }
+    if (channel == null || !freshCachedLaunch(reusedEngine, savedState, intent)) return
+    val text = takeProcessText(intent) ?: return
+    if (!defer(text)) channel.invokeMethod("onProcessText", text)
 }
 
 internal fun takeProcessText(intent: Intent?): String? {
@@ -533,8 +692,7 @@ internal fun forwardCachedNotificationLaunch(
     intent: Intent,
     plugin: FlutterLocalNotificationsPlugin,
 ) {
-    if (reusedEngine && savedState == null &&
-        intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+    if (freshCachedLaunch(reusedEngine, savedState, intent)) {
         plugin.onNewIntent(intent)
     }
 }

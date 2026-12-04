@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:Kelivo/core/services/model_catalog/media_price_catalog.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -198,14 +199,178 @@ void main() {
       },
     );
 
+    test('path and channel labels find exact model IDs', () {
+      final svc = service()..debugSetData(_matchingCatalog());
+      final custom = _cfg(baseUrl: 'https://proxy.example.com');
+
+      for (final id in [
+        'loomy/GLM-5.3-Flash',
+        'GLM-5.3-Flash',
+        'glm-5.3-flash',
+        'zai-org/GLM-5.3-Flash',
+        'aimlapi/z-ai/glm-5.3-flash',
+        'loomy/ GLM-5.3-Flash // ',
+      ]) {
+        final match = svc.lookup(custom, id);
+        expect(match?.model.id, 'glm-5.3-flash', reason: id);
+        expect(match?.provider.id, 'zhipuai', reason: id);
+        expect(match?.inferred, isTrue, reason: id);
+      }
+
+      for (final id in [
+        '[times] gemini-3.8-flash',
+        '【times】 gemini-3.8-flash',
+        '[times]gemini-3.8-flash',
+        'loomy/[times] gemini-3.8-flash',
+        '[times] loomy/gemini-3.8-flash',
+        '[Times] Gemini-3.8-Flash',
+        'gemini-3.8-flash (WB)',
+        'gemini-3.8-flash(wb)',
+        'gemini-3.8-flash(high)',
+        '（team）-.gemini-3.8-flash ·_「WB」',
+        'gemini-3.8-flash [relay] (2)',
+      ]) {
+        expect(
+          svc.lookup(custom, id)?.model.id,
+          'gemini-3.8-flash',
+          reason: id,
+        );
+      }
+      expect(svc.lookup(custom, '[times] glm-5')?.model.id, 'glm-5');
+      expect(svc.lookup(custom, 'glm-5.3')?.model.id, 'glm-5.3');
+    });
+
+    test('provider full ID wins before a scoped vendor prefix match', () {
+      final svc = service()..debugSetData(_matchingCatalog());
+      final custom = _cfg(baseUrl: 'https://proxy.example.com');
+      final openrouter = _cfg(baseUrl: 'https://openrouter.ai/api/v1');
+
+      final exact = svc.lookup(openrouter, 'z-ai/glm-5.3-flash');
+      expect(exact?.provider.id, 'openrouter');
+      expect(exact?.kind, CatalogMatchKind.providerExact);
+      expect(exact?.inferred, isFalse);
+      final mapped = svc.lookup(custom, 'z-ai/nested/[relay] GLM-5-3-Flash/');
+      expect(mapped?.provider.id, 'zai');
+      expect(mapped?.model.id, 'glm-5.3-flash');
+      expect(mapped?.inferred, isFalse);
+      expect(svc.lookup(custom, 'z-ai/glm-5'), isNull);
+      expect(svc.lookup(openrouter, 'z-ai/glm-5')?.provider.id, 'openrouter');
+    });
+
+    test('window hints require a catalog match for the marked base ID', () {
+      final svc = service()..debugSetData(_matchingCatalog());
+      final custom = _cfg(baseUrl: 'https://proxy.example.com');
+      final marked = svc.lookup(custom, 'gemini-3.8-flash[1m]');
+      expect(marked?.model.id, 'gemini-3.8-flash');
+      expect(marked?.model.contextLimit, 262144);
+      expect(marked?.contextWindowHint, 1000000);
+      expect(
+        svc
+            .lookup(custom, '[relay] Gemini-3-8-Flash[1.5M](WB)')
+            ?.contextWindowHint,
+        1500000,
+      );
+      expect(
+        svc.lookup(custom, 'gemini-3.8-flash [1m]')?.contextWindowHint,
+        isNull,
+      );
+      expect(
+        svc.lookup(custom, 'gemini-3.8-flash[200K]')?.contextWindowHint,
+        200000,
+      );
+      expect(
+        svc.lookup(custom, 'gemini-3.8-flash[1.001m]')?.contextWindowHint,
+        1001000,
+      );
+
+      for (final id in [
+        'unlisted[1m]',
+        '[1m]',
+        'claude-[1m]',
+        'gemini-3.8-flash[infm]',
+        'gemini-3.8-flash[1M]x',
+        'gemini-3.8-flash[0k]',
+      ]) {
+        expect(svc.lookup(custom, id), isNull, reason: id);
+      }
+    });
+
+    test('folds only spelling separators and recognized snapshot dates', () {
+      final svc = service()..debugSetData(_matchingCatalog());
+      final custom = _cfg(baseUrl: 'https://proxy.example.com');
+      for (final (id, canonical) in [
+        ('glm-5-3-flash', 'glm-5.3-flash'),
+        ('loomy/GLM-5-3-Flash:free', 'glm-5.3-flash'),
+        ('loomy/GLM-5-3-Flash@20250915', 'glm-5.3-flash'),
+        ('glm-5.3-flash-260828', 'glm-5.3-flash'),
+        ('【WB】DeepSeek\u00a0V4.1_Flash', 'deepseek-v4.1-flash'),
+        ('deepseek-v4p1-flash', 'deepseek-v4.1-flash'),
+        ('kimi-k3-1-pro-261024', 'kimi-k3.1-pro'),
+        ('Kimi-K3.1-Pro-20261024', 'kimi-k3.1-pro'),
+        ('kimi-k3-1-pro@20261024', 'kimi-k3.1-pro'),
+        ('snapshots/model-3-1', 'model-3.1-20261024'),
+      ]) {
+        expect(svc.lookup(custom, id)?.model.id, canonical, reason: id);
+      }
+      final first = svc.lookup(custom, 'GLM 5 3 FLASH');
+      expect(first?.provider.id, 'zhipuai');
+      expect(first?.model.id, 'glm-5.3-flash');
+      expect(first?.inferred, isTrue);
+    });
+
+    test('does not infer variants, partial IDs or router aliases', () {
+      final svc = service()..debugSetData(_matchingCatalog());
+      final custom = _cfg(baseUrl: 'https://proxy.example.com');
+      for (final id in [
+        'foo/glm-5.3-flash-uncensored',
+        'foo/gpt-4o-custom',
+        'totally-unknown-model',
+        'foo/totally-unknown-model',
+        'loomy/',
+        '/',
+        'ds.4.1(WB)',
+        'deepseek-v4.1-flashy (WB)',
+        'deepseek-v4.1 (WB) flash',
+        'gemini-3.8-flash[fast]',
+        'gemini-3.8-flash(preview)',
+        'gemini-3.8-flash (thinking)',
+        'gemini-3.8-flash（beta）',
+        'gemini-3.8-flash(free)',
+        'gemini-3.8-flash(experimental)',
+        'cn:glm-5.3-flash',
+        'gemini-3.8-flash:thinking',
+        'gemini-3.8-flash:nitro',
+        'gemini-3.8-flash:beta',
+        'gemini-3.8-flash:extended',
+        'nyro-gpt-4o',
+        'claude-deepseek-v4.1-flash',
+        'kimi-k3-1-pro-2610',
+        'kimi-k3.1-pro-261324',
+        'kimi-k3.1-pro-max',
+        'gpt-4o-2024-08-06',
+        'openrouter/auto',
+        'auto',
+        '[relay] default',
+        'proxy/free:free',
+      ]) {
+        expect(svc.lookup(custom, id), isNull, reason: id);
+      }
+      final openrouter = _cfg(baseUrl: 'https://openrouter.ai/api/v1');
+      expect(
+        svc.lookup(openrouter, 'openrouter/auto')?.kind,
+        CatalogMatchKind.providerExact,
+      );
+    });
+
     test('rebuilds index after debugSetData version bump', () {
       final svc = service()..debugSetData(_matchingCatalog());
       expect(svc.version, 1);
       expect(svc.lookup(_cfg(), 'gpt-4o')?.provider.id, 'openai');
+      expect(svc.lookup(_cfg(), 'gpt 4o')?.provider.id, 'openai');
 
       svc.debugSetData(
         ModelCatalogData(
-          schemaVersion: 1,
+          schemaVersion: kModelCatalogSchemaVersion,
           generatedAt: DateTime.utc(2026, 2, 1),
           providers: {
             'deepseek': _provider(
@@ -218,6 +383,8 @@ void main() {
       );
       expect(svc.version, 2);
       expect(svc.lookup(_cfg(), 'gpt-4o'), isNull);
+      expect(svc.lookup(_cfg(), 'gpt 4o'), isNull);
+      expect(svc.lookup(_cfg(), 'deepseek chat')?.provider.id, 'deepseek');
       expect(svc.lookup(_cfg(), 'deepseek-chat')?.provider.id, 'deepseek');
     });
 
@@ -229,6 +396,148 @@ void main() {
     });
   });
 
+  group('listPrice', () {
+    CatalogModel priced(String id, double input, {String? canonical}) =>
+        CatalogModel(
+          id: id,
+          name: id,
+          canonical: canonical,
+          costInput: input,
+          costOutput: input * 4,
+        );
+
+    ModelCatalogService priceService() => service()
+      ..debugSetData(
+        ModelCatalogData(
+          schemaVersion: kModelCatalogSchemaVersion,
+          generatedAt: DateTime.utc(2026, 1, 1),
+          providers: <String, CatalogProvider>{
+            'alibaba-cn': _provider(
+              'alibaba-cn',
+              models: [
+                priced('qwen-plus', 0.3, canonical: 'alibaba/qwen-plus'),
+                priced(
+                  'deepseek-v4.1-flash',
+                  0.9,
+                  canonical: 'deepseek/deepseek-v4.1-flash',
+                ),
+                priced('deepseek-v3', 0.7, canonical: 'deepseek/deepseek-v3'),
+              ],
+            ),
+            'alibaba': _provider(
+              'alibaba',
+              models: [
+                priced('qwen-plus', 0.4, canonical: 'alibaba/qwen-plus'),
+              ],
+            ),
+            'deepseek': _provider(
+              'deepseek',
+              models: [
+                priced(
+                  'deepseek-flash',
+                  0.15,
+                  canonical: 'deepseek/deepseek-v4.1-flash-1017',
+                ),
+                priced(
+                  'deepseek-v4-flash',
+                  0.15,
+                  canonical: 'deepseek/deepseek-v4.1-flash-1017',
+                ),
+              ],
+            ),
+            'moonshotai': _provider(
+              'moonshotai',
+              models: [
+                priced(
+                  'kimi-k3.1-pro',
+                  2,
+                  canonical: 'moonshotai/kimi-k3.1-pro',
+                ),
+                priced(
+                  'kimi-k3.1-pro-highspeed',
+                  4,
+                  canonical: 'moonshotai/kimi-k3.1-pro',
+                ),
+                priced('k3', 3, canonical: 'moonshotai/kimi-k3'),
+                priced('k3-turbo', 6, canonical: 'moonshotai/kimi-k3'),
+              ],
+            ),
+            'deepseek-coding-plan': _provider(
+              'deepseek-coding-plan',
+              models: [
+                CatalogModel(
+                  id: 'deepseek-pro',
+                  name: 'deepseek-pro',
+                  canonical: 'deepseek/deepseek-pro',
+                  costInput: 0,
+                  costOutput: 0,
+                ),
+              ],
+            ),
+            for (final (relay, price) in [
+              ('relay-a', 0.1),
+              ('relay-b', 0.1),
+              ('relay-c', 0.1),
+              ('relay-d', 0.12),
+            ])
+              relay: _provider(
+                relay,
+                models: [
+                  priced('openai/gpt-4.1-nano', price),
+                  priced('deepseek-v4.1-flash', price * 3),
+                  priced('llama-open', relay == 'relay-a' ? 0.5 : price),
+                  if (relay.compareTo('relay-b') <= 0) priced('rare-model', 1),
+                ],
+              ),
+            'relay-e': _provider('relay-e', models: [priced('llama-open', 9)]),
+            'relay-f': _provider('relay-f', models: [priced('llama-open', 8)]),
+          },
+        ),
+      );
+
+    test('prices a model at the lab that makes it', () {
+      final svc = priceService();
+      for (final id in [
+        'deepseek-v4.1-flash-1017',
+        'deepseek-v4.1-flash',
+        'DeepSeek/DeepSeek-V4.1-Flash',
+        'deepseek-v4-1-flash-20261017',
+        '[特价] deepseek-v4.1-flash',
+        'deepseek-v4.1-flash-thinking',
+        'deepseek-flash',
+      ]) {
+        expect(svc.listPrice(id)?.costInput, 0.15, reason: id);
+      }
+      expect(svc.listPrice('qwen-plus')?.costInput, 0.4);
+      expect(svc.listPrice('kimi-k3.1-pro')?.costInput, 2);
+      expect(svc.listPrice('kimi-k3.1-pro-highspeed')?.costInput, 4);
+    });
+
+    test('falls back to the price most providers agree on', () {
+      final svc = priceService();
+      expect(svc.listPrice('gpt-4.1-nano')?.costInput, 0.1);
+      expect(svc.listPrice('relay/gpt-4.1-nano-high')?.costInput, 0.1);
+    });
+
+    test('leaves a model unpriced without a reliable price', () {
+      final svc = priceService();
+      for (final id in [
+        'deepseek-v3',
+        'deepseek-pro',
+        'kimi-k3',
+        'llama-open',
+        'rare-model',
+        'gpt-4.1-nano-max',
+        'deepseek-v4.1-flash-2610',
+        'auto',
+        'unknown',
+        '',
+      ]) {
+        expect(svc.listPrice(id), isNull, reason: id);
+      }
+    });
+  });
+
   group('refresh', () {
     test('writes cache, bumps version, clears bundled, notifies', () async {
       var httpCalls = 0;
@@ -236,6 +545,9 @@ void main() {
       final svc = service(
         clientFactory: () => MockClient((request) async {
           httpCalls += 1;
+          if (request.url.toString() == mediaPriceCatalogUrl) {
+            return http.Response(_rawMediaPrices, 200);
+          }
           expect(request.url, kModelCatalogRemoteUri);
           return http.Response(_rawModelsDevPayload, 200);
         }),
@@ -247,7 +559,7 @@ void main() {
 
       final changed = await svc.refresh(force: true);
       expect(changed, isTrue);
-      expect(httpCalls, 1);
+      expect(httpCalls, 2);
       expect(svc.version, 2);
       expect(svc.isBundled, isFalse);
       expect(svc.refreshing, isFalse);
@@ -258,9 +570,64 @@ void main() {
       expect(await cache.exists(), isTrue);
       final cached =
           jsonDecode(await cache.readAsString()) as Map<String, dynamic>;
-      expect(cached['schemaVersion'], 1);
+      expect(cached['schemaVersion'], kModelCatalogSchemaVersion);
       expect((cached['providers'] as Map)['acme'], isNotNull);
+      expect(svc.mediaPrice(_cfg(), 'draw')?.output.price, 0.2);
+      expect(
+        parseTrimmedCatalog(
+          cached,
+        ).mediaPrices.lookup(['acme'], 'draw')?.output.price,
+        0.2,
+      );
     });
+
+    test(
+      'a failed media feed preserves its prices and accepts new models',
+      () async {
+        var media = http.Response(_rawMediaPrices, 200);
+        final svc = service(
+          clientFactory: () => MockClient(
+            (request) async => request.url.toString() == mediaPriceCatalogUrl
+                ? media
+                : http.Response(_rawModelsDevPayload, 200),
+          ),
+        );
+        expect(await svc.refresh(force: true), isTrue);
+        now = now.add(const Duration(days: 2));
+        media = http.Response('{}', 200);
+        expect(await svc.refresh(force: true), isTrue);
+        expect(svc.generatedAt, now);
+        expect(svc.lastError, isNull);
+        expect(svc.mediaPriceError, isNotNull);
+        final offline = service();
+        await offline.ensureLoaded();
+        expect(offline.generatedAt, now);
+        expect(offline.mediaPrice(_cfg(), 'draw')?.output.price, .2);
+      },
+    );
+
+    test(
+      'a failed model feed preserves models and accepts new media prices',
+      () async {
+        final svc = service(
+          clientFactory: () => MockClient(
+            (request) async => request.url.toString() == mediaPriceCatalogUrl
+                ? http.Response(_rawMediaPrices, 200)
+                : http.Response('', 503),
+          ),
+        );
+        await svc.ensureLoaded();
+        final generatedAt = svc.generatedAt;
+        expect(await svc.refresh(force: true), isFalse);
+        expect(svc.lastError, isNotNull);
+        expect(svc.mediaPriceError, isNull);
+        final offline = service();
+        await offline.ensureLoaded();
+        expect(offline.generatedAt, generatedAt);
+        expect(offline.data!.providers, contains('openai'));
+        expect(offline.mediaPrice(_cfg(), 'draw')?.output.price, .2);
+      },
+    );
 
     test('invalid JSON sets lastError and leaves data', () async {
       final svc = service(
@@ -326,12 +693,18 @@ void main() {
 
     test('reads the currently loaded catalog after refresh', () async {
       final svc = service(
-        clientFactory: () =>
-            MockClient((_) async => http.Response(_rawModelsDevPayload, 200)),
+        clientFactory: () => MockClient(
+          (request) async => http.Response(
+            request.url.toString() == mediaPriceCatalogUrl
+                ? _rawMediaPrices
+                : _rawModelsDevPayload,
+            200,
+          ),
+        ),
       );
       svc.debugSetData(
         ModelCatalogData(
-          schemaVersion: 1,
+          schemaVersion: kModelCatalogSchemaVersion,
           generatedAt: DateTime.utc(2026, 1, 1),
           providers: {
             'google-vertex-anthropic': _provider(
@@ -415,8 +788,8 @@ ProviderConfig _cfg({
   );
 }
 
-CatalogModel _model(String id, {String? family}) {
-  return CatalogModel(id: id, name: id, family: family);
+CatalogModel _model(String id, {String? family, int? context}) {
+  return CatalogModel(id: id, name: id, family: family, contextLimit: context);
 }
 
 CatalogProvider _provider(
@@ -434,7 +807,7 @@ CatalogProvider _provider(
 
 ModelCatalogData _matchingCatalog({DateTime? generatedAt}) {
   return ModelCatalogData(
-    schemaVersion: 1,
+    schemaVersion: kModelCatalogSchemaVersion,
     generatedAt: generatedAt ?? DateTime.utc(2026, 1, 1),
     providers: <String, CatalogProvider>{
       'openai': _provider(
@@ -443,17 +816,29 @@ ModelCatalogData _matchingCatalog({DateTime? generatedAt}) {
       ),
       'anthropic': _provider(
         'anthropic',
-        models: [_model('claude-sonnet-4.6')],
+        models: [_model('claude-sonnet-4.6'), _model('claude')],
       ),
       'deepseek': _provider(
         'deepseek',
         api: 'https://api.deepseek.com/v1',
-        models: [_model('deepseek-chat')],
+        models: [_model('deepseek-chat'), _model('deepseek-v4.1-flash')],
+      ),
+      'zai': _provider('zai', models: [_model('glm-5.3-flash')]),
+      'moonshotai': _provider('moonshotai', models: [_model('kimi-k3.1-pro')]),
+      'google': _provider(
+        'google',
+        models: [_model('gemini-3.8-flash', context: 262144)],
       ),
       'zhipuai': _provider(
         'zhipuai',
         api: 'https://open.bigmodel.cn/api/paas/v4',
-        models: [_model('glm-4')],
+        models: [
+          _model('glm-4'),
+          _model('glm-5'),
+          _model('glm-5.3'),
+          _model('glm-5.3-flash'),
+          _model('glm-5-3-flash-20261024'),
+        ],
       ),
       'zhipuai-coding-plan': _provider(
         'zhipuai-coding-plan',
@@ -467,6 +852,14 @@ ModelCatalogData _matchingCatalog({DateTime? generatedAt}) {
           _model('anthropic/claude-sonnet-4.6'),
           _model('deepseek/deepseek-chat:free'),
           _model('gpt-4o'),
+          _model('z-ai/glm-5.3-flash'),
+          _model('z-ai/glm-5'),
+          _model('openrouter/auto'),
+          _model('auto'),
+          _model('default'),
+          _model('free'),
+          _model('loomy'),
+          _model('model-3.1-20261024'),
         ],
       ),
       'google-vertex': _provider(
@@ -494,7 +887,7 @@ const String _rawModelsDevPayload = '''
 ''';
 
 final String _trimmedFixtureJson = jsonEncode(
-  trimModelsDevJson(<String, dynamic>{
+  parseModelsDevCatalog(<String, dynamic>{
     'openai': <String, dynamic>{
       'id': 'openai',
       'name': 'OpenAI',
@@ -502,5 +895,8 @@ final String _trimmedFixtureJson = jsonEncode(
         'gpt-4o': <String, dynamic>{'id': 'gpt-4o', 'name': 'GPT-4o'},
       },
     },
-  }, generatedAt: DateTime.utc(2026, 1, 1)),
+  }, generatedAt: DateTime.utc(2026, 1, 1)).toJson(),
 );
+
+const _rawMediaPrices =
+    '{"acme":{"models":{"draw":{"type":"image","canonical_id":"acme/draw","cost":{"image":{"output":{"unit":"image","price":0.2}}}}}}}';

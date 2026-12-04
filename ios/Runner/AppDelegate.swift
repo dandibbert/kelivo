@@ -11,6 +11,7 @@
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
+   private let safeLaunch = SafeLaunchShortcut()
    private let fileSaveHandler = NativeFileSaveHandler()
    private let backgroundGenerationHandler = MobileBackgroundHandler()
    private let oauthHandler = IosOAuthHandler()
@@ -30,6 +31,8 @@
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    let openingSafeLaunch = (launchOptions?[.shortcutItem] as? UIApplicationShortcutItem)
+      .map { safeLaunch.receive($0) } ?? false
     applyBackupPolicy()
     if let launchURL = launchOptions?[.url] as? URL, isPublicKelivoDeepLink(launchURL) {
       pendingInitialDeepLink = launchURL.absoluteString
@@ -64,6 +67,7 @@
       browserScroll.register(messenger: controller.binaryMessenger, window: window) {
         ($0 as? InAppWebView)?.browserNativeViewId
       }
+      safeLaunch.register(messenger: controller.binaryMessenger)
       incomingShareHandler.register(messenger: controller.binaryMessenger)
       let deepLinkChannel = FlutterMethodChannel(name: "app.deep_link", binaryMessenger: controller.binaryMessenger)
       self.deepLinkChannel = deepLinkChannel
@@ -107,8 +111,9 @@
 
       let fileSaveChannel = FlutterMethodChannel(name: "app.file_save", binaryMessenger: controller.binaryMessenger)
       fileSaveHandler.presentingViewController = controller
+      fileSaveHandler.channel = fileSaveChannel
       fileSaveChannel.setMethodCallHandler { [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
-        guard call.method == "saveFileFromPath" || call.method == "saveImageToGallery" else {
+        guard ["saveFileFromPath", "saveImageToGallery", "cancelSave"].contains(call.method) else {
           result(FlutterMethodNotImplemented)
           return
         }
@@ -186,7 +191,21 @@
         }
       }
     }
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    let launched = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    // UIKit must not deliver a cold shortcut a second time after activation.
+    return openingSafeLaunch ? false : launched
+  }
+
+  override func application(
+    _ application: UIApplication,
+    performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    if safeLaunch.receive(shortcutItem) {
+      completionHandler(true)
+    } else {
+      super.application(application, performActionFor: shortcutItem, completionHandler: completionHandler)
+    }
   }
 
   override func applicationDidBecomeActive(_ application: UIApplication) {
@@ -250,6 +269,39 @@
 
   private func isPublicKelivoDeepLink(_ url: URL) -> Bool {
     url.scheme?.lowercased() == "kelivo" && url.host?.lowercased() == "v1"
+  }
+}
+
+/// Retain a cold action until Dart installs its handler. A warm action goes
+/// straight to the running app. Neither case persists into another launch.
+final class SafeLaunchShortcut {
+  private var pending = false
+  private var ready = false
+  private var channel: FlutterMethodChannel?
+
+  func receive(_ item: UIApplicationShortcutItem) -> Bool {
+    guard item.type == "kelivo.safeLaunch" else { return false }
+    if ready, let channel {
+      channel.invokeMethod("show", arguments: nil)
+    } else {
+      pending = true
+    }
+    return true
+  }
+
+  func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "app.safe_launch", binaryMessenger: messenger)
+    self.channel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self, call.method == "takeInitial" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.ready = true
+      let initial = self.pending
+      self.pending = false
+      result(initial)
+    }
   }
 }
 
@@ -436,6 +488,10 @@ private final class IosOAuthHandler: NSObject, ASWebAuthenticationPresentationCo
 
 private final class NativeFileSaveHandler: NSObject, UIDocumentPickerDelegate {
   weak var presentingViewController: UIViewController?
+  var channel: FlutterMethodChannel?
+  private var progressId: Int?
+  private var cancellation: Progress?
+  private weak var activePicker: UIDocumentPickerViewController?
   private var pendingResult: FlutterResult?
   private var externalBackupSource: URL?
   private var initialDirectory: URL?
@@ -443,6 +499,19 @@ private final class NativeFileSaveHandler: NSObject, UIDocumentPickerDelegate {
   private static let backupDirectoryKey = "backup_export_directory_bookmark"
 
   func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "cancelSave" {
+      if let id = call.arguments as? Int, id == progressId {
+        cancellation?.cancel()
+        if let picker = activePicker {
+          activePicker = nil
+          picker.dismiss(animated: true) { [weak self] in
+            if self?.progressId == id { self?.finish(with: false) }
+          }
+        }
+      }
+      result(nil)
+      return
+    }
     if pendingResult != nil {
       result(FlutterError(code: "busy", message: "Another save operation is already in progress.", details: nil))
       return
@@ -476,6 +545,8 @@ private final class NativeFileSaveHandler: NSObject, UIDocumentPickerDelegate {
     }
 
     pendingResult = result
+    progressId = args["progressId"] as? Int
+    cancellation = progressId == nil ? nil : Progress(totalUnitCount: 1)
     externalBackupSource = args["requireOutsideAppContainer"] as? Bool == true ? sourceURL : nil
 
     backupQueue.async { [weak self] in
@@ -495,6 +566,10 @@ private final class NativeFileSaveHandler: NSObject, UIDocumentPickerDelegate {
       let directory = preferredDirectory
       DispatchQueue.main.async {
         self.initialDirectory = directory
+        if self.cancellation?.isCancelled == true {
+          self.finish(with: false)
+          return
+        }
         let picker: UIDocumentPickerViewController
         if self.externalBackupSource != nil {
           picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
@@ -507,6 +582,7 @@ private final class NativeFileSaveHandler: NSObject, UIDocumentPickerDelegate {
           picker = UIDocumentPickerViewController(url: sourceURL, in: .exportToService)
         }
 
+        self.activePicker = picker
         picker.delegate = self
         picker.modalPresentationStyle = .formSheet
         if let popover = picker.popoverPresentationController {
@@ -546,22 +622,38 @@ private final class NativeFileSaveHandler: NSObject, UIDocumentPickerDelegate {
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    guard controller === activePicker else { return }
     finish(with: false)
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard controller === activePicker else { return }
+    activePicker = nil
     if let source = externalBackupSource, let directory = urls.first {
+      let token = cancellation
+      let id = progressId
       backupQueue.async {
         let accessed = directory.startAccessingSecurityScopedResource()
         defer { if accessed { directory.stopAccessingSecurityScopedResource() } }
         do {
-          try BackupExportDestination.copy(source: source, to: directory)
+          try BackupExportDestination.copy(source: source, to: directory, cancellation: token) { written, total in
+            guard let id else { return }
+            DispatchQueue.main.async {
+              if self.progressId == id {
+                self.channel?.invokeMethod("saveProgress", arguments: [Int64(id), written, total])
+              }
+            }
+          }
           if let bookmark = try? directory.bookmarkData(options: [.minimalBookmark],
                                                         includingResourceValuesForKeys: nil, relativeTo: nil) {
             UserDefaults.standard.set(bookmark, forKey: Self.backupDirectoryKey)
           }
           DispatchQueue.main.async { self.finish(with: true) }
         } catch {
+          if (error as? CocoaError)?.code == .userCancelled {
+            DispatchQueue.main.async { self.finish(with: false) }
+            return
+          }
           let code = error is BackupExportDestination.ExportError
             ? "backup_destination_inside_app" : "save_failed"
           DispatchQueue.main.async {
@@ -582,6 +674,9 @@ private final class NativeFileSaveHandler: NSObject, UIDocumentPickerDelegate {
     let result = pendingResult
     pendingResult = nil
     externalBackupSource = nil
+    activePicker = nil
+    progressId = nil
+    cancellation = nil
     initialDirectory?.stopAccessingSecurityScopedResource()
     initialDirectory = nil
     result?(value)

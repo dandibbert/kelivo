@@ -38,10 +38,7 @@ class _FakeChatService extends ChatService {
 
 bool _providerTabSelected(WidgetTester tester, String providerKey) {
   final semantics = tester.widget<Semantics>(
-    find.descendant(
-      of: find.byKey(ValueKey('model-selector-provider-tab-$providerKey')),
-      matching: find.byType(Semantics),
-    ),
+    find.byKey(ValueKey('model-selector-provider-tab-$providerKey')),
   );
   return semantics.properties.selected ?? false;
 }
@@ -75,7 +72,8 @@ void main() {
     expect(find.text('Title Summary Model'), findsOneWidget);
     expect(
       find.text(
-        'Summarizes conversation titles using the current chat model by default, or a selected model.',
+        'Summarizes conversation titles using the current chat model by default, or a selected model. '
+        'Creation also uses it to name topics automatically.',
       ),
       findsOneWidget,
     );

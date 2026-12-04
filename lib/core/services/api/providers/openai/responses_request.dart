@@ -18,6 +18,7 @@ import '../../tool_result_content.dart';
 import 'openai_request_shaping.dart';
 import 'responses_api.dart';
 import 'responses_history.dart';
+import 'responses_image_payload.dart';
 
 Future<Map<String, dynamic>> buildOpenAIResponsesBody(
   ProviderConfig config,
@@ -74,7 +75,13 @@ Future<Map<String, dynamic>> buildOpenAIResponsesBody(
     final sourceStart = input.length;
     try {
       if (m[carriedWireKey] case final Map wire) {
-        input.add({...Map<String, dynamic>.from(wire), carriedWireKey: true});
+        input.add({
+          ...Map<String, dynamic>.from(wire),
+          carriedWireKey: true,
+          if (m[historySourceKey] ?? m[imageContextOwnerKey]
+              case final String owner)
+            historySourceKey: owner,
+        });
         continue;
       }
       if (m[nativeCompactionMessageKey] case final Map payload) {
@@ -106,7 +113,7 @@ Future<Map<String, dynamic>> buildOpenAIResponsesBody(
 
       if (roleRaw == 'assistant' &&
           m[multimodalInternalResponsesItemKey] is Map) {
-        input.add(responsesInputItem(m));
+        input.add(await expandResponsesImageFields(responsesInputItem(m)));
         continue;
       }
 
