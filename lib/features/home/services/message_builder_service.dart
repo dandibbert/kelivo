@@ -743,7 +743,10 @@ class MessageBuilderService {
     final refs = <Map<String, dynamic>>[];
     for (final part in message.parts) {
       if (part is ImagePart) {
-        if (part.unavailable || part.generationItemId != null) continue;
+        if (part.unavailable ||
+            (part.generationItemId != null && message.role != 'user')) {
+          continue;
+        }
         final uri = part.uri.trim();
         if (uri.isEmpty) continue;
         refs.add(encodeInternalMediaRef(uri: uri, mime: part.mime));
@@ -1131,6 +1134,7 @@ class MessageBuilderService {
         AppLocalizations.supportedLocales,
       ),
     );
+    final textLimitBytes = settings.textAttachmentLimitBytes;
     final bool ocrActive =
         settings.ocrEnabled &&
         settings.ocrModelProvider != null &&
@@ -1523,7 +1527,7 @@ class MessageBuilderService {
         if (previewOnly) continue;
         final DocumentText result;
         try {
-          result = await documentCache.read(d);
+          result = await documentCache.read(d, textLimitBytes: textLimitBytes);
         } on AttachmentReadError catch (error) {
           if (error.problem != AttachmentProblem.missing || i == lastUserIdx) {
             rethrow;

@@ -1,3 +1,9 @@
+import '../../../core/database/business_preferences.dart';
+import '../../../core/database/business_repository.dart';
+import '../../../core/models/conversation.dart';
+import '../../safe_launch/safe_launch.dart';
+import '../../safe_launch/safe_launch_page.dart';
+import '../../../core/providers/update_provider.dart';
 import '../../media/pages/media_creation_page.dart';
 import '../../media/providers/media_creation_controller.dart';
 import '../services/composer_document_route.dart';
@@ -130,7 +136,8 @@ class _DeepLinkExecutionException implements Exception {
 enum HomeSurface { chat, creation }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.safeChat});
+  final SafeChatStart? safeChat;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -201,9 +208,9 @@ class _HomePageState extends State<HomePage>
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   HomeSurface _surface = HomeSurface.chat;
-  StreamSubscription<CreationChatAction>? _creationActionSub;
+  StreamSubscription<ChatNavigationAction>? _navigationSub;
   OpenCreationArtwork? _artworkRequest;
-  int _creationNavigationSerial = 0;
+  int _chatNavigationSerial = 0;
   final InteractiveDrawerController _drawerController =
       InteractiveDrawerController();
   final ValueNotifier<int> _assistantPickerCloseTick = ValueNotifier<int>(0);
@@ -221,17 +228,23 @@ class _HomePageState extends State<HomePage>
   double _lastViewInsetBottom = 0;
   StreamSubscription<String>? _processTextSub;
   IncomingShareService? _incomingShares;
-  late final Future<void> _chatReady;
+  late Future<void> _chatReady;
   bool _readingIncomingShares = false;
-  bool _incomingShareChanged = false;
   StreamSubscription<DeepLinkAction>? _deepLinkSub;
   Future<void> _deepLinkChain = Future<void>.value();
+  bool _readWholeShareInbox = false;
+  final _recoveryShares = <({Conversation target, Set<String> ids})>[];
+  int _shareRecoveryGeneration = 0;
 
   // ============================================================================
   // Page Controller (manages all business logic and state)
   // ============================================================================
 
   late HomePageController _controller;
+  ModalRoute<dynamic>? _homeRoute;
+  UpdateProvider? _updates;
+  int _activeUpdateReplies() =>
+      _controller.chatController.loadingConversationIds.length;
   late final QuoteInteractionController _quoteInteractions;
   bool _quoteSyncScheduled = false;
   (String?, int)? _quoteSourceVersion;
@@ -438,11 +451,14 @@ class _HomePageState extends State<HomePage>
 
   Widget _chatFindShortcuts(Widget body) => ConversationFindShortcut(
     onOpen: _openConversationFind,
-    child: Focus(
-      focusNode: _chatFocus,
-      autofocus: true,
-      skipTraversal: true,
-      child: body,
+    child: Builder(
+      builder: (focusContext) => Focus(
+        focusNode: _chatFocus,
+        // Capturing the covered chat's theme reattaches this focus node.
+        autofocus: ModalRoute.isCurrentOf(focusContext) ?? true,
+        skipTraversal: true,
+        child: body,
+      ),
     ),
   );
 
@@ -564,8 +580,11 @@ class _HomePageState extends State<HomePage>
       inputController: _inputController,
       mediaController: _mediaController,
       scrollController: _scrollController,
+      readHomeRoute: () => _homeRoute,
     );
 
+    _updates = context.read<UpdateProvider?>();
+    _updates?.activeReplyCount = _activeUpdateReplies;
     _find = ConversationFindController(
       search: _searchConversation,
       onReveal: _revealFind,
@@ -587,9 +606,33 @@ class _HomePageState extends State<HomePage>
     _controller.addListener(_onControllerChanged);
     _drawerController.addListener(_onDrawerValueChanged);
 
-    _chatReady = _controller.initChat();
-    _creationActionSub = ChatActionBus.instance.creationStream.listen(
-      _handleCreationAction,
+    final initial = _chatReady = _controller.initChat(
+      safeStart: widget.safeChat,
+    );
+    widget.safeChat?.trackInitialization(initial);
+    if (PlatformUtils.isMobile) {
+      SafeLaunchShortcut.listen(_requestSafeMenu);
+      unawaited(
+        initial.then<void>(
+          (_) {
+            if (mounted &&
+                widget.safeChat != null &&
+                !_safeMenuOpen &&
+                identical(_chatReady, initial)) {
+              return _finishAndroidSafeDraft(_controller.currentConversation);
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!mounted || !identical(_chatReady, initial)) return;
+            debugPrint('Chat startup failed: $error\n$stack');
+            final failed = widget.safeChat;
+            if (failed != null) _requestSafeMenu(failedStart: failed);
+          },
+        ),
+      );
+    }
+    _navigationSub = ChatActionBus.instance.navigationStream.listen(
+      _handleChatNavigation,
     );
     _initProcessText();
     _initIncomingShares();
@@ -611,10 +654,6 @@ class _HomePageState extends State<HomePage>
     // Modal routes disable tickers only after an opaque route covers us.
     // Keep streaming visible behind translucent dialogs and bottom sheets.
     _controller.onHomeVisibilityChanged(TickerMode.valuesOf(context).enabled);
-    final route = ModalRoute.of(context);
-    if (route != null) {
-      routeObserver.subscribe(this, route);
-    }
   }
 
   @override
@@ -645,7 +684,8 @@ class _HomePageState extends State<HomePage>
 
   @override
   void dispose() {
-    unawaited(_creationActionSub?.cancel());
+    if (PlatformUtils.isMobile) SafeLaunchShortcut.listen(null);
+    unawaited(_navigationSub?.cancel());
     try {
       WidgetsBinding.instance.removeObserver(this);
     } catch (_) {}
@@ -659,6 +699,9 @@ class _HomePageState extends State<HomePage>
     _findFocus.dispose();
     _findField.dispose();
     _chatFocus.dispose();
+    if (_updates?.activeReplyCount == _activeUpdateReplies) {
+      _updates?.activeReplyCount = null;
+    }
     _controller.removeListener(_onControllerChanged);
     _drawerController.removeListener(_onDrawerValueChanged);
     _controller.dispose();
@@ -866,10 +909,76 @@ class _HomePageState extends State<HomePage>
     AndroidProcessText.ensureInitialized();
     _processTextSub = AndroidProcessText.stream.listen(_handleProcessText);
     AndroidProcessText.getInitialText().then((text) {
-      if (text != null) {
+      if (text != null &&
+          mounted &&
+          widget.safeChat == null &&
+          !_safeMenuOpen) {
         _handleProcessText(text);
       }
     });
+  }
+
+  bool _safeMenuOpen = false;
+  late bool _waitingForSafeDraft =
+      PlatformUtils.isAndroid && widget.safeChat != null;
+  // An explicit Android text selection made during recovery belongs to the new draft.
+  StringBuffer? _recoveryProcessText;
+
+  void _requestSafeMenu({SafeChatStart? failedStart}) {
+    if (_safeMenuOpen || !mounted) return;
+    _safeMenuOpen = true;
+    _shareRecoveryGeneration++;
+    _readWholeShareInbox = false;
+    _recoveryShares.clear();
+    _waitingForSafeDraft = PlatformUtils.isAndroid;
+    _chatNavigationSerial++;
+    _controller.setSafeLaunchMenuOpen(true);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      Conversation? fresh;
+      try {
+        await SafeLaunchHost.show(
+          context,
+          failedStart: failedStart,
+          access: () async => SafeLaunchData(
+            context.read<ChatService>(),
+            context.read<BusinessRepository>(),
+            context.read<BusinessPreferences>(),
+          ),
+          onStart: (id) async {
+            await (_chatReady = _controller.startSafeChat(id));
+            if (!mounted) return;
+            fresh = _controller.currentConversation;
+            _drawerController.jumpTo(0);
+            _openChatSurface();
+          },
+        );
+      } finally {
+        if (mounted) {
+          _safeMenuOpen = false;
+          _controller.setSafeLaunchMenuOpen(false);
+          await _finishAndroidSafeDraft(fresh);
+        }
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _finishAndroidSafeDraft(Conversation? fresh) async {
+    if (!PlatformUtils.isAndroid || fresh == null) return;
+    final input = await SafeLaunchShortcut.takeAndroidDraftInput();
+    if (!mounted) return;
+    final selected = _recoveryProcessText ?? StringBuffer();
+    selected.write(input.text);
+    _recoveryProcessText = null;
+    _waitingForSafeDraft = _safeMenuOpen;
+    if (selected.isNotEmpty) _handleProcessText(selected.toString());
+    if (input.shareIds.isNotEmpty) {
+      _recoveryShares.add((target: fresh, ids: input.shareIds.toSet()));
+    }
+    if (_recoveryShares.isNotEmpty) {
+      await _drainIncomingShares();
+    }
   }
 
   void _initIncomingShares() {
@@ -884,7 +993,11 @@ class _HomePageState extends State<HomePage>
     });
     _mediaController.cancelShareImport = () =>
         unawaited(_incomingShares!.cancelImport());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _readIncomingShares());
+    if (widget.safeChat == null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _readIncomingShares(),
+      );
+    }
   }
 
   void _showIncomingShareFailure() {
@@ -896,19 +1009,35 @@ class _HomePageState extends State<HomePage>
     );
   }
 
-  Future<void> _readIncomingShares() async {
+  void _readIncomingShares() {
+    if (_safeMenuOpen || _waitingForSafeDraft) return;
+    _readWholeShareInbox = true;
+    unawaited(_drainIncomingShares());
+  }
+
+  Future<void> _drainIncomingShares() async {
     final service = _incomingShares;
-    if (service == null || !mounted) return;
-    _incomingShareChanged = true;
+    if (service == null || !mounted || _safeMenuOpen || _waitingForSafeDraft) {
+      return;
+    }
     if (_readingIncomingShares) return;
     _readingIncomingShares = true;
     try {
       await _chatReady;
-      if (!mounted) return;
+      if (!mounted || _safeMenuOpen) return;
       final drafts = context.read<ChatService>().composerDrafts;
-      while (mounted && _incomingShareChanged) {
-        _incomingShareChanged = false;
-        final pendingShares = await service.pending();
+      while (mounted &&
+          !_safeMenuOpen &&
+          !_waitingForSafeDraft &&
+          (_readWholeShareInbox || _recoveryShares.isNotEmpty)) {
+        final recovery = _recoveryShares.isEmpty
+            ? null
+            : _recoveryShares.removeAt(0);
+        if (recovery == null) _readWholeShareInbox = false;
+        final generation = _shareRecoveryGeneration;
+        bool current() =>
+            !_safeMenuOpen && generation == _shareRecoveryGeneration;
+        final pendingShares = await service.pending(onlyIds: recovery?.ids);
         final shares = <IncomingShare>[];
         for (final share in pendingShares) {
           if (await drafts?.hasShareReceipt(share.id) == true) {
@@ -918,18 +1047,20 @@ class _HomePageState extends State<HomePage>
             shares.add(share);
           }
         }
-        if (!mounted || shares.isEmpty) continue;
+        if (!mounted || !current() || shares.isEmpty) continue;
         final hasContent = shares.any(
           (share) => share.text.trim().isNotEmpty || share.files.isNotEmpty,
         );
         if (hasContent) {
-          final homeRoute = ModalRoute.of(context);
-          Navigator.of(
-            context,
-          ).popUntil((route) => route == homeRoute || route.isFirst);
-          _drawerController.close();
-          await WidgetsBinding.instance.endOfFrame;
-          if (!mounted) return;
+          if (recovery == null) {
+            final homeRoute = _homeRoute;
+            Navigator.of(
+              context,
+            ).popUntil((route) => route == homeRoute || route.isFirst);
+            _drawerController.close();
+            await WidgetsBinding.instance.endOfFrame;
+            if (!mounted || !current()) continue;
+          }
           final ChatInputData input;
           try {
             input = await service.prepare(
@@ -940,15 +1071,19 @@ class _HomePageState extends State<HomePage>
             await service.acknowledge(shares);
             continue;
           }
+          if (!mounted || !current()) {
+            await service.discardPrepared(input);
+            continue;
+          }
           var accepted = false;
           var completed = false;
           try {
-            if (!mounted) return;
             // Check the current draft at delivery time: preparing a large
             // attachment may take long enough for the user to keep typing.
             accepted = await _controller.acceptIncomingShareDraft(
               input,
               shareIds: shares.map((share) => share.id),
+              destination: recovery?.target,
             );
             completed = true;
           } finally {
@@ -959,6 +1094,9 @@ class _HomePageState extends State<HomePage>
               await service.discardPrepared(input);
             }
           }
+          // Recovery can dismiss the ordinary draft conflict dialog. Its
+          // null result did not reject the share on behalf of the user.
+          if (!accepted && (!mounted || !current())) continue;
         }
         if (shares.any((share) => share.failedFiles > 0)) {
           _showIncomingShareFailure();
@@ -1237,6 +1375,10 @@ class _HomePageState extends State<HomePage>
     if (!mounted) return;
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+    if (_safeMenuOpen || _waitingForSafeDraft) {
+      (_recoveryProcessText ??= StringBuffer()).write(trimmed);
+      return;
+    }
     final current = _inputController.text;
     final selection = _inputController.selection;
     final start = (selection.start >= 0 && selection.start <= current.length)
@@ -1255,7 +1397,7 @@ class _HomePageState extends State<HomePage>
       composing: TextRange.empty,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || _safeMenuOpen) return;
       _controller.forceScrollToBottomSoon(animate: false);
       _inputFocus.requestFocus();
     });
@@ -1266,32 +1408,47 @@ class _HomePageState extends State<HomePage>
   // ============================================================================
 
   @override
-  Widget build(BuildContext context) =>
-      // Keep action callbacks on the page's live context. Dialogs must not
-      // capture the deferred theme intended only for this page's contents.
-      SelectionBackScope(
-        selecting: _controller.selecting,
-        onCancel: () {
-          // Only the mobile drawer takes this back first. Its controller keeps
-          // its last value after switching to the wide layout without a drawer.
-          if (MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet ||
-              _drawerController.isClosed) {
-            _controller.cancelSelection();
-          }
-        },
-        child: VisibleRouteTheme(
-          child: UiActionsScope(
-            onDraft: _controller.stageUiDraft,
-            child: UiSearchNavigationScope(
-              navigation: _controller.uiSearchNavigation,
-              child: QuoteInteractionScope(
-                controller: _quoteInteractions,
-                child: _buildPage(context),
-              ),
+  Widget build(BuildContext context) {
+    // Keep action callbacks on the page's live context. Dialogs must not
+    // capture the deferred theme intended only for this page's contents.
+    final page = SelectionBackScope(
+      selecting: _controller.selecting,
+      onCancel: () {
+        // Only the mobile drawer takes this back first. Its controller keeps
+        // its last value after switching to the wide layout without a drawer.
+        if (MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet ||
+            _drawerController.isClosed) {
+          _controller.cancelSelection();
+        }
+      },
+      child: VisibleRouteTheme(
+        child: UiActionsScope(
+          onDraft: _controller.stageUiDraft,
+          child: UiSearchNavigationScope(
+            navigation: _controller.uiSearchNavigation,
+            child: QuoteInteractionScope(
+              controller: _quoteInteractions,
+              child: _buildPage(context),
             ),
           ),
         ),
-      );
+      ),
+    );
+
+    // A translucent route changes isCurrent even while the chat stays visible.
+    // Observe it here so pushing a dialog doesn't rebuild the chat and sidebar.
+    return Builder(
+      builder: (routeContext) {
+        final route = ModalRoute.of(routeContext);
+        if (route != _homeRoute) {
+          routeObserver.unsubscribe(this);
+          _homeRoute = route;
+          if (route != null) routeObserver.subscribe(this, route);
+        }
+        return page;
+      },
+    );
+  }
 
   void _openCreation({bool closeDrawer = true}) {
     if (closeDrawer) unawaited(_drawerController.close());
@@ -1311,14 +1468,14 @@ class _HomePageState extends State<HomePage>
     }
   }
 
-  Future<void> _handleCreationAction(CreationChatAction action) async {
+  Future<void> _handleChatNavigation(ChatNavigationAction action) async {
     if (!mounted ||
-        _controller.isDesktopPlatform &&
-            ModalRoute.of(context)?.isCurrent == false) {
+        _safeMenuOpen ||
+        _controller.isDesktopPlatform && _homeRoute?.isCurrent == false) {
       return;
     }
-    final serial = ++_creationNavigationSerial;
-    bool current() => mounted && serial == _creationNavigationSerial;
+    final serial = ++_chatNavigationSerial;
+    bool current() => mounted && serial == _chatNavigationSerial;
     if (action is OpenCreationArtwork) {
       if (_controller.isDesktopPlatform) return;
       _openCreation();
@@ -1326,7 +1483,7 @@ class _HomePageState extends State<HomePage>
       return;
     }
     if (!_controller.isDesktopPlatform) {
-      final route = ModalRoute.of(context);
+      final route = _homeRoute;
       if (route != null) {
         Navigator.of(
           context,
@@ -1342,8 +1499,13 @@ class _HomePageState extends State<HomePage>
       switch (action) {
         case PrefillChatImage(:final path):
           if (await _controller.prefillCreationImage(path)) return;
-        case OpenCreationConversation(:final conversationId, :final messageId):
-          if (await _controller.openCreationSource(
+        case OpenConversationMessage(
+          :final conversationId,
+          :final messageId,
+          :final selectVersion,
+        ):
+          if (await _controller.openMessageSource(
+            selectVersion: selectVersion,
             conversationId: conversationId,
             messageId: messageId,
             stillCurrent: current,
@@ -1359,7 +1521,9 @@ class _HomePageState extends State<HomePage>
     if (mounted && current()) {
       showAppSnackBar(
         context,
-        message: AppLocalizations.of(context)!.creationActionFailed,
+        message: action is OpenConversationMessage && !action.selectVersion
+            ? AppLocalizations.of(context)!.storageImageSourceNotFound
+            : AppLocalizations.of(context)!.creationActionFailed,
       );
     }
   }
@@ -1466,16 +1630,9 @@ class _HomePageState extends State<HomePage>
         temporaryConversationEnabled: _controller.isTemporaryConversation,
         onSelectModel: () =>
             showModelSelectSheet(context, controller: _controller),
-        globalSearchMode: _controller.isGlobalSearchMode,
-        globalSearchQuery: _controller.globalSearchQuery,
-        onGlobalSearchQueryChanged: _controller.setGlobalSearchQuery,
-        onEnterGlobalSearch: () =>
-            _controller.enterGlobalSearchMode(preserveQuery: false),
-        onExitGlobalSearch: () =>
-            _controller.exitGlobalSearchMode(clearQuery: true),
-        onOpenGlobalSearchResult: (convId, msgId, surfaceKey) async {
+        onOpenSearchResult: (convId, msgId, surfaceKey) async {
           _openChatSurface();
-          await _controller.openGlobalSearchResult(
+          await _controller.openSearchResult(
             conversationId: convId,
             messageId: msgId,
             surfaceKey: surfaceKey,
@@ -1616,12 +1773,9 @@ class _HomePageState extends State<HomePage>
       canToggleTemporaryConversation:
           _controller.canToggleTemporaryConversation,
       temporaryConversationEnabled: _controller.isTemporaryConversation,
-      globalSearchMode: _controller.isGlobalSearchMode,
-      globalSearchQuery: _controller.globalSearchQuery,
-      onGlobalSearchQueryChanged: _controller.setGlobalSearchQuery,
-      onOpenGlobalSearchResult: (convId, msgId, surfaceKey) {
+      onOpenSearchResult: (convId, msgId, surfaceKey) {
         _controller.closeCompactSidebar();
-        return _controller.openGlobalSearchResult(
+        return _controller.openSearchResult(
           conversationId: convId,
           messageId: msgId,
           surfaceKey: surfaceKey,
@@ -1968,6 +2122,13 @@ class _HomePageState extends State<HomePage>
       showModelIcon: settings.showModelIcon,
       showUserAvatar: settings.showUserAvatar,
       showTokenStats: settings.showTokenStats,
+      tokenFooterSettings: settings.showTokenStats
+          ? (
+              settings.tokenFooterPlacement,
+              settings.tokenFooterItems,
+              settings.showTotalTokens,
+            )
+          : null,
       assistant: assistant,
       onVersionChange: (groupId, version) async {
         await _controller.setSelectedVersion(groupId, version);

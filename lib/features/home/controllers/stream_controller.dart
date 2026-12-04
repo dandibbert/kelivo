@@ -1529,32 +1529,7 @@ class StreamController {
       _reasoning[messageId] = rd;
     }
 
-    // Restore tool events
-    try {
-      final events = dedupeToolEvents(getToolEventsFromDb(messageId));
-      if (events.isNotEmpty) {
-        _toolParts[messageId] = ToolPartSnapshot(
-          events
-              .map(
-                (e) => ToolUIPart(
-                  id: (e['id'] ?? '').toString(),
-                  toolName: (e['name'] ?? '').toString(),
-                  arguments:
-                      (e['arguments'] as Map?)?.cast<String, dynamic>() ??
-                      const <String, dynamic>{},
-                  content: (e['content']?.toString().isNotEmpty == true)
-                      ? e['content'].toString()
-                      : null,
-                  metadata: e['metadata'] is Map
-                      ? Map<String, dynamic>.from(e['metadata'] as Map)
-                      : null,
-                  loading: !(e['content']?.toString().isNotEmpty == true),
-                ),
-              )
-              .toList(),
-        );
-      }
-    } catch (_) {}
+    restoreToolParts(messageId, getToolEventsFromDb);
 
     // Restore reasoning segments (single JSON decode shared by all views)
     final payload = _decodedReasoningPayloadFor(
@@ -1593,6 +1568,38 @@ class StreamController {
         segments[i].expanded = expanded.segments[i];
       }
     }
+  }
+
+  /// Rebuild a finished tool card without resetting reasoning expansion or scroll state.
+  void restoreToolParts(
+    String messageId,
+    List<Map<String, dynamic>> Function(String) readEvents,
+  ) {
+    try {
+      final events = dedupeToolEvents(readEvents(messageId));
+      if (events.isNotEmpty) {
+        _toolParts[messageId] = ToolPartSnapshot(
+          events
+              .map(
+                (e) => ToolUIPart(
+                  id: (e['id'] ?? '').toString(),
+                  toolName: (e['name'] ?? '').toString(),
+                  arguments:
+                      (e['arguments'] as Map?)?.cast<String, dynamic>() ??
+                      const <String, dynamic>{},
+                  content: (e['content']?.toString().isNotEmpty == true)
+                      ? e['content'].toString()
+                      : null,
+                  metadata: e['metadata'] is Map
+                      ? Map<String, dynamic>.from(e['metadata'] as Map)
+                      : null,
+                  loading: !(e['content']?.toString().isNotEmpty == true),
+                ),
+              )
+              .toList(),
+        );
+      }
+    } catch (_) {}
   }
 
   _DecodedReasoningPayload _decodedReasoningPayloadFor(
@@ -1716,12 +1723,14 @@ class _StreamingToolIndex {
 /// State object for streaming message generation.
 class StreamingState {
   StreamingState(this.ctx, {this.responsesTurnPrefix, this.claudeTurnPrefix})
-    : _content = StreamTextBuffer(ctx.assistantMessage.content),
-      totalTokens = ctx.assistantMessage.totalTokens ?? 0,
+    : totalTokens = ctx.assistantMessage.totalTokens ?? 0,
       firstResponseMs = ctx.assistantMessage.firstResponseMs,
       firstTokenMs = ctx.assistantMessage.firstTokenMs,
-      _previousUsage = ctx.assistantMessage.tokenUsage,
-      partsHandler = StreamChunkHandler(seed: ctx.assistantMessage.parts);
+      _previousUsage = ctx.assistantMessage.requestCount == 1
+          ? ctx.assistantMessage.tokenUsage.withInferredSplit()
+          : ctx.assistantMessage.tokenUsage,
+      partsHandler = StreamChunkHandler(seed: ctx.assistantMessage.parts)
+        ..arrivalText = ctx.assistantMessage.content;
 
   final GenerationContext ctx;
   final _toolIndex = _StreamingToolIndex();
@@ -1729,16 +1738,24 @@ class StreamingState {
   /// Immutable native history already owned by this message before resuming.
   final String? responsesTurnPrefix;
   final String? claudeTurnPrefix;
-  final StreamTextBuffer _content;
-  String get fullContentRaw => _content.value;
-  set fullContentRaw(String text) => _content.value = text;
-  bool get hasContent => !_content.isEmpty;
-  void appendContent(String delta) => _content.add(delta);
+  String get fullContentRaw => partsHandler.arrivalText;
+  set fullContentRaw(String text) => partsHandler.arrivalText = text;
+  bool get hasContent => partsHandler.hasArrivalText;
+
+  void handleChunk(StreamChunk chunk) =>
+      partsHandler.handle(chunk, captureArrivalText: !finishHandled);
+
   int totalTokens;
-  TokenUsage? usage;
+  TokenUsage? get usage {
+    final current = partsHandler.usage;
+    return current != null && current.hasReportedTokens
+        ? current.withInferredSplit()
+        : null;
+  }
+
   final TokenUsage _previousUsage;
   TokenUsage? get totalUsage {
-    final current = partsHandler.totalUsage ?? usage;
+    final current = partsHandler.totalUsage;
     // Answering a tool question can resume the same persisted message.
     return _previousUsage.hasReportedTokens
         ? _previousUsage + (current ?? const TokenUsage())
@@ -1753,7 +1770,21 @@ class StreamingState {
   bool finishHandled = false;
   bool terminalPersisted = false;
   bool titleQueued = false;
-  bool requestDispatched = false;
+  int _dispatchedRequests = 0;
+  bool get requestDispatched => _dispatchedRequests > 0;
+  void recordRequestDispatch() {
+    _dispatchedRequests++;
+    partsHandler.startRequest();
+  }
+
+  int? get requestCount {
+    final previous = ctx.assistantMessage.requestCount;
+    // Resuming a historical reply cannot recover its earlier request count.
+    if (ctx.isContinuation && previous == null) return null;
+    if (_dispatchedRequests == 0) return previous;
+    return (previous ?? 0) + _dispatchedRequests;
+  }
+
   DateTime? requestStartedAt;
   DateTime? requestFinishedAt;
   int? firstResponseMs;
@@ -1778,7 +1809,14 @@ class StreamingState {
 
   /// Capture arrival before queued database work or UI updates can delay it.
   void recordStreamArrival(StreamChunk chunk) {
-    if (requestFinishedAt != null || !ctx.streamOutput) return;
+    if (requestFinishedAt != null) return;
+    if (chunk is Usage) {
+      // Dispatch callbacks can run while the previous request's UI events are
+      // queued. Record usage on arrival so it belongs to the right request.
+      partsHandler.handle(chunk);
+      totalTokens = totalUsage?.totalTokens ?? 0;
+    }
+    if (!ctx.streamOutput) return;
     final receivedAt = DateTime.now();
     if (chunk is ReasoningStart) {
       reasoningReceivedAt.putIfAbsent(chunk.id, () => receivedAt);

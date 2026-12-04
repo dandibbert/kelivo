@@ -21,10 +21,12 @@ import '../../database/business_preferences.dart';
 import '../../database/business_restore_service.dart';
 import '../../database/business_settings_router.dart';
 import '../../database/app_database.dart';
+import '../../database/message_search_index.dart';
 import '../../database/message_timeline_index.dart';
 import '../../database/chat_database_repository.dart';
 import '../../database/schema_migrations.dart';
 import '../../models/backup.dart';
+import '../../models/backup_encryption_algorithm.dart';
 import '../../models/chat_message.dart';
 import '../../models/message_part.dart';
 import '../../models/conversation.dart';
@@ -69,6 +71,10 @@ typedef PreparedBackupArchive = ({
   ChatDatabaseSnapshotInfo? info,
   String appVersion,
 });
+
+final class BackupArchiveTooNew extends FormatException {
+  const BackupArchiveTooNew() : super('manifest_version');
+}
 
 /// What restoring a backup file would mean for this build, determined from its
 /// manifest alone.
@@ -512,39 +518,77 @@ class DataSync {
     );
     Object? failure;
     try {
-      await runBackupIsolate<void, _BackupExtractArgs>(
-        body: _extractZipInIsolate,
-        payload: _BackupExtractArgs(
-          zipPath: snapshot.path,
-          extractDirPath: extracted.path,
-        ),
+      final prepared = await prepareLocalCopyDatabase(
+        source: snapshot,
+        directory: extracted,
+        isArchive: true,
       );
-      final info =
-          await runBackupIsolate<_VersionedBackupInfo, _BackupPreflightArgs>(
-            body: _preflightVersionedBackupInIsolate,
-            payload: _BackupPreflightArgs(
-              manifestPath: p.join(extracted.path, _manifestEntryName),
-              extractDirPath: extracted.path,
-              allowUnverifiedForwardCompatible: false,
-            ),
-          );
-      if (!info.scope.includes(BackupCategory.chats) || !info.includeChats) {
-        throw const FormatException('restore_preparation_database_required');
-      }
-      final settings = await runBackupIsolate<Map<String, dynamic>, String>(
-        body: _readSettingsJsonInIsolate,
-        payload: p.join(extracted.path, 'settings.json'),
-      );
-      BackupSettingsValidator.normalizeAndValidate(settings);
-      // Preflight already validated the database on its worker isolate. Reuse
-      // those verified counts instead of blocking the UI with a second pass.
-      return info.databaseInfo!;
+      return prepared.info;
     } catch (error) {
       failure = error;
       rethrow;
     } finally {
       await deleteTempDirectoryWhenIsolateSafe(extracted, error: failure);
     }
+  }
+
+  /// Prepares a disposable database for inspection. The caller owns [directory].
+  static Future<({File file, ChatDatabaseSnapshotInfo info})>
+  prepareLocalCopyDatabase({
+    required File source,
+    required Directory directory,
+    required bool isArchive,
+    BackupProgressSink? onProgress,
+    BackupCancelToken? cancelToken,
+  }) async {
+    final file = File(
+      p.join(
+        directory.path,
+        isArchive ? _databaseEntryName : AppDatabase.databaseFileName,
+      ),
+    );
+    final info = await runBackupIsolate(
+      payload: (
+        source: source.path,
+        directory: directory.path,
+        file: file.path,
+        isArchive: isArchive,
+      ),
+      cancelToken: cancelToken,
+      onProgress: onProgress,
+      body: (ctx, args) async {
+        ctx.throwIfCancelled();
+        if (!args.isArchive) {
+          ctx.reportProgress(
+            const BackupProgress(
+              phase: BackupPhase.checkingDatabase,
+              processed: 0,
+            ),
+          );
+          return _prepareDatabaseFamily(File(args.source), File(args.file));
+        }
+        _extractZipSync(args.source, args.directory, ctx: ctx);
+        final info = await _preflightVersionedBackup(
+          manifestPath: p.join(args.directory, _manifestEntryName),
+          extractDirPath: args.directory,
+          ctx: ctx,
+        );
+        if (!info.scope.includes(BackupCategory.chats) ||
+            !info.includeChats ||
+            info.databaseInfo == null) {
+          throw const FormatException('restore_preparation_database_required');
+        }
+        BackupSettingsValidator.normalizeAndValidate(
+          _readSettingsJsonInIsolate(
+            ctx,
+            p.join(args.directory, 'settings.json'),
+          ),
+        );
+        return info.databaseInfo!;
+      },
+    );
+    cancelToken?.throwIfCancelled();
+    return (file: file, info: info);
   }
 
   // ===== WebDAV helpers =====
@@ -670,16 +714,22 @@ class DataSync {
         '    <d:displayname/>\n'
         '  </d:prop>\n'
         '</d:propfind>';
-    final res = await http.Client().send(req).then(http.Response.fromStream);
-    if (res.statusCode != 207 &&
-        (res.statusCode < 200 || res.statusCode >= 300)) {
-      throw Exception('WebDAV test failed: ${res.statusCode}');
+    final client = http.Client();
+    try {
+      final res = await client.send(req).then(http.Response.fromStream);
+      if (res.statusCode != 207 &&
+          (res.statusCode < 200 || res.statusCode >= 300)) {
+        throw Exception('WebDAV test failed: ${res.statusCode}');
+      }
+    } finally {
+      client.close();
     }
   }
 
   Future<File> prepareBackupFile(
     WebDavConfig cfg, {
     String? password,
+    bool recovery = false,
     BackupProgressSink? onProgress,
     BackupCancelToken? cancelToken,
   }) async {
@@ -694,6 +744,9 @@ class DataSync {
         businessPreferences?.getBool('backup_encryption_enabled_v1') == true) {
       throw const FormatException('backup_password_required');
     }
+    final algorithm = BackupEncryptionAlgorithm.fromPreference(
+      businessPreferences?.get(BackupEncryptionAlgorithm.preferenceKey),
+    );
     final archive = await _prepareBackupArchive(
       chatService: chatService,
       verifyPayload: false,
@@ -706,6 +759,7 @@ class DataSync {
       snapshotDatabase: (destination) =>
           chatService.createBackupDatabaseSnapshot(
             destination,
+            recovery: recovery,
             onProgress: onProgress,
             cancelToken: cancelToken,
           ),
@@ -721,6 +775,7 @@ class DataSync {
         source: archive.file,
         destination: encrypted,
         password: password,
+        algorithm: algorithm,
         onProgress: onProgress,
         cancelToken: cancelToken,
       );
@@ -1023,13 +1078,6 @@ class DataSync {
     BackupProgressSink? onProgress,
     BackupCancelToken? cancelToken,
   }) async {
-    await DatabaseFamilyPreserver.validateSource(sourceDatabase);
-    if (!await sourceDatabase.exists()) {
-      throw FileSystemException(
-        'Database copy does not exist',
-        sourceDatabase.path,
-      );
-    }
     final stagingDirectory = await BackupStaging.createDirectory(
       'kelivo_adopt_${const Uuid().v4()}',
     );
@@ -1037,20 +1085,8 @@ class DataSync {
       final working = File(
         p.join(stagingDirectory.path, AppDatabase.databaseFileName),
       );
-      // The whole family, not just the database: a copy taken while a write
-      // was in flight keeps its committed transactions in the journal, and
-      // opening the database without it silently discards them.
-      for (final suffix in const ['', '-wal', '-shm', '-journal']) {
-        final sidecar = File('${sourceDatabase.path}$suffix');
-        if (await FileSystemEntity.type(sidecar.path, followLinks: false) ==
-            FileSystemEntityType.file) {
-          await sidecar.copy('${working.path}$suffix');
-        }
-      }
-
-      // Replays the journal, brings an older schema forward, and validates
-      // what comes out -- the same preparation a restored backup goes through.
-      await ChatDatabaseRepository.prepareSnapshotForRestore(
+      await _prepareDatabaseFamily(
+        sourceDatabase,
         working,
         allowForwardCompatible: allowForwardCompatible,
       );
@@ -1082,6 +1118,31 @@ class DataSync {
       unregisterLiveTempPath(stagingDirectory.path);
       await _deleteDirectoryQuietly(stagingDirectory);
     }
+  }
+
+  static Future<ChatDatabaseSnapshotInfo> _prepareDatabaseFamily(
+    File source,
+    File working, {
+    bool allowForwardCompatible = false,
+  }) async {
+    await DatabaseFamilyPreserver.validateSource(source);
+    if (await FileSystemEntity.type(source.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      throw FileSystemException('Database copy does not exist', source.path);
+    }
+    // Copy committed WAL/journal content along with the database. Replay and
+    // any schema upgrade must only touch the private working copy.
+    for (final suffix in DatabaseFamilyPreserver.suffixes) {
+      final file = File('${source.path}$suffix');
+      if (await FileSystemEntity.type(file.path, followLinks: false) ==
+          FileSystemEntityType.file) {
+        await file.copy('${working.path}$suffix');
+      }
+    }
+    return ChatDatabaseRepository.prepareSnapshotForRestore(
+      working,
+      allowForwardCompatible: allowForwardCompatible,
+    );
   }
 
   static Future<void> cleanupTemporaryBackupFile(File? file) async {
@@ -2260,9 +2321,14 @@ class DataSync {
   ) async {
     final req = http.Request('DELETE', item.href);
     req.headers.addAll({..._authHeaders(cfg), ..._extraHeaders(cfg)});
-    final res = await http.Client().send(req).then(http.Response.fromStream);
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Delete failed: ${res.statusCode}');
+    final client = http.Client();
+    try {
+      final res = await client.send(req).then(http.Response.fromStream);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception('Delete failed: ${res.statusCode}');
+      }
+    } finally {
+      client.close();
     }
   }
 
@@ -2570,6 +2636,12 @@ class DataSync {
     final manifest = decoded.cast<String, dynamic>();
     if (manifest['format'] != _backupFormat ||
         !_acceptsArchiveFormat(manifest)) {
+      final version = manifest['formatVersion'];
+      if (manifest['format'] == _backupFormat &&
+          version is int &&
+          version > _backupFormatVersion) {
+        throw const BackupArchiveTooNew();
+      }
       throw const FormatException('manifest_version');
     }
     final payloadKind = manifest['payloadKind'];
@@ -2946,7 +3018,9 @@ class DataSync {
             ? await live.referencedFiles()
             : const <String>{};
         final content = await AppDirectories.getContentDirectory();
-        final relocated = <String, String>{};
+        final relocated = !overwrite && incoming != null
+            ? await live.existingPathsForMerge(incoming)
+            : <String, String>{};
         final installed = <File>[];
         final nonce = const Uuid().v4();
         try {
@@ -2955,7 +3029,12 @@ class DataSync {
             if (parts == null) continue;
             final source = File(p.joinAll([payload.path, ...parts]));
             if (!await source.exists()) continue;
-            var target = File(p.joinAll([content.path, ...parts]));
+            final destination = relocated[uri] ?? uri;
+            final targetParts = _creationPathSegments(destination);
+            if (targetParts == null) {
+              throw const FormatException('creation_path');
+            }
+            var target = File(p.joinAll([content.path, ...targetParts]));
             if (await FileSystemEntity.type(target.path, followLinks: false) !=
                 FileSystemEntityType.notFound) {
               if (!overwrite) continue;
@@ -3008,6 +3087,9 @@ class DataSync {
           }
         }
       });
+      // Restoring may relocate a published file to avoid replacing a live one.
+      // Resolve saved chat links after the media transaction and file lock.
+      await chatService.runAssetReferenceMaintenance();
     } finally {
       await snapshot?.close();
     }
@@ -3594,9 +3676,16 @@ class DataSync {
       hasCreations =
           scope.includes(BackupCategory.creations) &&
           await MediaRepository(database).hasCreations;
-      for (final sql in MessageTimelineIndex.discardStatements) {
-        await database.customStatement(sql);
-      }
+      // sanitizeDatabase enabled secure_delete. ZIP compresses the cleared
+      // index pages without another VACUUM of the snapshot.
+      await database.transaction(() async {
+        for (final sql in const [
+          ...MessageTimelineIndex.discardStatements,
+          ...MessageSearchIndex.discardStatements,
+        ]) {
+          await database.customStatement(sql);
+        }
+      });
     } finally {
       await database.close();
     }
@@ -4075,6 +4164,10 @@ class DataSync {
                 );
               }
             }
+            // The merged replies bring their usage into the statistics.
+            await (await chatService.usageLedger()).backfillFromMessages(
+              mergedConvIds,
+            );
             // §6.7: restored history must not re-trigger background extraction,
             // and injection hashes must clear so the next request self-heals.
             await businessRepository.applyPostMergeMemoryConversationState(

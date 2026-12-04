@@ -829,20 +829,8 @@ abstract class AppLocalizations {
   /// Date-range preset option in statistics covering the last 30 days.
   ///
   /// In en, this message translates to:
-  /// **'Last 30 Days'**
+  /// **'30 Days'**
   String get statsPageRangeLast30Days;
-
-  /// Date-range preset option in statistics covering the previous calendar month.
-  ///
-  /// In en, this message translates to:
-  /// **'Last Month'**
-  String get statsPageRangePreviousMonth;
-
-  /// Date-range preset option in statistics covering the previous calendar quarter.
-  ///
-  /// In en, this message translates to:
-  /// **'Last Quarter'**
-  String get statsPageRangePreviousQuarter;
 
   /// Date-range preset option in statistics that lets the user pick a custom start/end range.
   ///
@@ -868,84 +856,6 @@ abstract class AppLocalizations {
   /// **'More'**
   String get statsPageHeatmapMore;
 
-  /// Section card title for the overview metric grid in the statistics page.
-  ///
-  /// In en, this message translates to:
-  /// **'Overview'**
-  String get statsPageSummaryTitle;
-
-  /// Metric label in the statistics overview showing the total number of conversations.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Conversations'**
-  String get statsPageTotalConversations;
-
-  /// Metric label in the statistics overview showing the total number of messages.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Messages'**
-  String get statsPageTotalMessages;
-
-  /// Metric label in the statistics overview showing total input tokens consumed.
-  ///
-  /// In en, this message translates to:
-  /// **'Input Tokens'**
-  String get statsPageInputTokens;
-
-  /// Metric label in the statistics overview showing total output tokens generated.
-  ///
-  /// In en, this message translates to:
-  /// **'Output Tokens'**
-  String get statsPageOutputTokens;
-
-  /// Metric label in the statistics overview showing total cached tokens.
-  ///
-  /// In en, this message translates to:
-  /// **'Cached Tokens'**
-  String get statsPageCachedTokens;
-
-  /// Metric label in the statistics overview showing how many times the app was launched.
-  ///
-  /// In en, this message translates to:
-  /// **'App Launches'**
-  String get statsPageLaunchCount;
-
-  /// Metric label in the statistics overview showing total cost; {currency} is the currency code inserted into the label.
-  ///
-  /// In en, this message translates to:
-  /// **'Cost ({currency})'**
-  String statsPageCost(String currency);
-
-  /// Warning text under the cost metric noting how many models lack pricing data; {count} is the model count with plural forms.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, one{{count} model without pricing} other{{count} models without pricing}}'**
-  String statsPageModelsWithoutPricing(int count);
-
-  /// Section card title for the usage trend chart in the statistics page.
-  ///
-  /// In en, this message translates to:
-  /// **'Usage Trend'**
-  String get statsPageUsageTrendTitle;
-
-  /// Rank section title listing usage per model in the statistics page.
-  ///
-  /// In en, this message translates to:
-  /// **'Model Usage'**
-  String get statsPageModelUsageTitle;
-
-  /// Rank section title listing usage per assistant in the statistics page.
-  ///
-  /// In en, this message translates to:
-  /// **'Assistant Usage'**
-  String get statsPageAssistantUsageTitle;
-
-  /// Rank section title listing message volume per topic in the statistics page.
-  ///
-  /// In en, this message translates to:
-  /// **'Topic Volume'**
-  String get statsPageTopicVolumeTitle;
-
   /// Column header meaning 'Model' in stats rank sections; also used as a key label in the log viewer.
   ///
   /// In en, this message translates to:
@@ -958,41 +868,11 @@ abstract class AppLocalizations {
   /// **'Assistant'**
   String get statsPageAssistantColumn;
 
-  /// Column header meaning 'Topic' in the topic-volume rank section.
-  ///
-  /// In en, this message translates to:
-  /// **'Topic'**
-  String get statsPageTopicColumn;
-
-  /// Column header meaning 'Messages' (message count) in stats rank sections.
-  ///
-  /// In en, this message translates to:
-  /// **'Messages'**
-  String get statsPageMessagesColumn;
-
-  /// Column header meaning 'Topics' (topic count) in the assistant-usage rank section.
-  ///
-  /// In en, this message translates to:
-  /// **'Topics'**
-  String get statsPageTopicsColumn;
-
   /// Placeholder text shown in a stats rank section when there is no data.
   ///
   /// In en, this message translates to:
-  /// **'No statistics yet'**
+  /// **'No usage recorded'**
   String get statsPageEmptyTitle;
-
-  /// Tooltip on the expand icon in a stats rank section, meaning view the full list.
-  ///
-  /// In en, this message translates to:
-  /// **'Show all'**
-  String get statsPageShowAllTooltip;
-
-  /// Generic 'Close' button label used in dialogs such as compression controls and context operation actions.
-  ///
-  /// In en, this message translates to:
-  /// **'Close'**
-  String get statsPageClose;
 
   /// Fallback label in statistics for a provider that cannot be resolved to a known name.
   ///
@@ -1425,6 +1305,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Bind workspace (optional)'**
   String get mcpWorkspaceBindingLabel;
+
+  /// Switch in the mobile STDIO MCP server editor. Enables selecting the mounted workspace from each conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow conversation workspace'**
+  String get mcpFollowConversationWorkspace;
+
+  /// Help below the follow-workspace switch in the mobile STDIO MCP editor. Explains unbound chats, the total process limit across following servers, and idle eviction.
+  ///
+  /// In en, this message translates to:
+  /// **'Mount this chat’s workspace at /workspace. An unbound chat starts without a workspace mount. Up to {limit} processes are shared across servers in this mode. Idle processes close automatically.'**
+  String mcpFollowConversationWorkspaceHint(int limit);
+
+  /// Status of an enabled mobile STDIO MCP server waiting for a conversation to start a workspace process.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts on demand'**
+  String get mcpStatusOnDemand;
 
   /// Explanatory hint under the workspace binding field describing /workspace access and fixed binding behavior.
   ///
@@ -3478,6 +3376,48 @@ abstract class AppLocalizations {
   /// **'Kelivo\'s data is still in use by another app process. Close any other Kelivo window, then restart. Your chat data has not been opened by this process.'**
   String get backupRestoreBusinessLeaseUnavailableContent;
 
+  /// Title of the startup progress screen during a chat database upgrade, including recovery from an interrupted upgrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating your chat database'**
+  String get databaseUpgradeTitle;
+
+  /// Startup database upgrade stage while Kelivo saves a temporary safety copy of the installed database before changing it.
+  ///
+  /// In en, this message translates to:
+  /// **'Backing up your chat history'**
+  String get databaseUpgradeStageBackup;
+
+  /// Startup database upgrade stage while Kelivo applies the new database structure to existing chat data.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating database tables and indexes'**
+  String get databaseUpgradeStageUpdate;
+
+  /// Startup database upgrade stage while validating the upgraded database or checking the files left by an interrupted upgrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the chat database'**
+  String get databaseUpgradeStageCheck;
+
+  /// Startup database upgrade stage while Kelivo restores the safety copy after a failed or interrupted upgrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring the pre-upgrade backup'**
+  String get databaseUpgradeStageRestore;
+
+  /// Final stage of the startup database upgrade screen after the database is ready and before the main app opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening Kelivo'**
+  String get databaseUpgradeStageOpen;
+
+  /// Reassurance on the startup database upgrade screen explaining the wait for a large chat history and asking the user to keep the app open.
+  ///
+  /// In en, this message translates to:
+  /// **'Large chat histories can take a while. Please keep Kelivo open.'**
+  String get databaseUpgradeKeepOpen;
+
   /// Title on the restore progress screen shown while a backup is being restored.
   ///
   /// In en, this message translates to:
@@ -3561,6 +3501,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Repair and restart'**
   String get startupRecoveryRepairButton;
+
+  /// Short title of the Android and iOS home screen shortcut and the recovery menu that opens without restoring a chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe Launch'**
+  String get safeLaunchTitle;
+
+  /// Introductory text on the Safe Launch menu explaining that chat messages are not opened automatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new chat or manage your data without opening previous conversations.'**
+  String get safeLaunchHint;
+
+  /// Safe Launch action that starts a fresh chat with the current assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new chat'**
+  String get safeLaunchNewChat;
+
+  /// Safe Launch action and picker title for selecting an assistant by name and starting a fresh chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Start with another assistant'**
+  String get safeLaunchChooseAssistant;
+
+  /// Safe Launch action and list title for finding a conversation by title and deleting it after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete a conversation'**
+  String get safeLaunchDeleteChat;
+
+  /// Safe Launch action that saves a restorable local backup including conversations, settings and files, using the existing encryption preference.
+  ///
+  /// In en, this message translates to:
+  /// **'Export a full backup'**
+  String get safeLaunchExport;
+
+  /// Empty assistant picker in Safe Launch on a new installation.
+  ///
+  /// In en, this message translates to:
+  /// **'No assistants yet. You can start a new chat from Safe Launch.'**
+  String get safeLaunchNoAssistants;
+
+  /// Button to load another page of conversation titles or assistant names in Safe Launch.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get safeLaunchMore;
 
   /// Action tile that exports a copy of the user's data to a safe location during startup recovery.
   ///
@@ -5578,6 +5566,18 @@ abstract class AppLocalizations {
   /// **'Render LaTeX math (inline and block)'**
   String get displaySettingsPageEnableMathSubtitle;
 
+  /// Label for the math font picker in Rendering Settings. This sets the font used to typeset formulas in chat messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Math font'**
+  String get displaySettingsPageMathFontTitle;
+
+  /// Option and current value in the chat math font picker. The font identifier stixTwo shows the proper typeface name STIX Two Math, which must stay in English. The other choice uses the default formula renderer.
+  ///
+  /// In en, this message translates to:
+  /// **'{font, select, stixTwo{STIX Two Math} other{Default}}'**
+  String displaySettingsPageMathFontName(String font);
+
   /// Toggle label in display settings to use the legacy inline code style.
   ///
   /// In en, this message translates to:
@@ -5601,6 +5601,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restore the previous colors, rounded corners, and spacing for code blocks.'**
   String get displaySettingsPageUseLegacyCodeBlockStyleSubtitle;
+
+  /// Toggle label in Display > Rendering settings to restore the compact appearance of Markdown collapsible blocks authored with HTML details and summary tags.
+  ///
+  /// In en, this message translates to:
+  /// **'Legacy collapsible block style'**
+  String get displaySettingsPageUseLegacyDetailsBlockStyleTitle;
+
+  /// Tooltip next to the legacy collapsible block style toggle in Rendering settings. It describes the reduced padding, finer border, and subtler background of the Markdown details block.
+  ///
+  /// In en, this message translates to:
+  /// **'Use tighter spacing, a thinner border, and a softer background for Markdown collapsible blocks.'**
+  String get displaySettingsPageUseLegacyDetailsBlockStyleSubtitle;
 
   /// Toggle label in display settings to render user messages with Markdown.
   ///
@@ -5986,83 +5998,11 @@ abstract class AppLocalizations {
   /// **'MMM d, yyyy'**
   String get sideDrawerDateFullPattern;
 
-  /// Placeholder text in the sidebar search field when searching within the current assistant.
-  ///
-  /// In en, this message translates to:
-  /// **'Search current assistant'**
-  String get sideDrawerSearchHint;
-
   /// Placeholder text in the side drawer's search field when the search is scoped to assistants only; prompts the user to search assistants.
   ///
   /// In en, this message translates to:
   /// **'Search assistants'**
   String get sideDrawerSearchAssistantsHint;
-
-  /// Label naming the 'topic mode' of the side drawer search, indicating search is limited to the current topic.
-  ///
-  /// In en, this message translates to:
-  /// **'Topic mode'**
-  String get sideDrawerTopicSearchModeLabel;
-
-  /// Label naming the 'global mode' of the side drawer search, indicating search spans all sessions.
-  ///
-  /// In en, this message translates to:
-  /// **'Global mode'**
-  String get sideDrawerGlobalSearchModeLabel;
-
-  /// Hint shown when in global search mode telling the user to swipe the search bar to switch to topic search.
-  ///
-  /// In en, this message translates to:
-  /// **'Swipe the search bar for topic search'**
-  String get sideDrawerSearchModeSwipeToTopicHint;
-
-  /// Hint shown when in topic search mode telling the user to swipe the search bar to switch to global search.
-  ///
-  /// In en, this message translates to:
-  /// **'Swipe the search bar for global search'**
-  String get sideDrawerSearchModeSwipeToGlobalHint;
-
-  /// Search field placeholder used when the side drawer is in global search mode, prompting a search across all sessions.
-  ///
-  /// In en, this message translates to:
-  /// **'Search all sessions'**
-  String get sideDrawerGlobalSearchHint;
-
-  /// Empty-state text in the global search view explaining that titles and messages are searched.
-  ///
-  /// In en, this message translates to:
-  /// **'Search across titles and messages'**
-  String get sideDrawerGlobalSearchEmptyHint;
-
-  /// Empty-state message shown when a global search returns no matching sessions.
-  ///
-  /// In en, this message translates to:
-  /// **'No matching sessions'**
-  String get sideDrawerGlobalSearchNoResults;
-
-  /// Header above global search results showing the number of matches; {count} is the result count integer.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} results'**
-  String sideDrawerGlobalSearchResultCount(int count);
-
-  /// Title of the update notice in the side drawer showing the new version; {version} is the version string.
-  ///
-  /// In en, this message translates to:
-  /// **'New version: {version}'**
-  String sideDrawerUpdateTitle(String version);
-
-  /// Update notice title including a build number; {version} is the version string and {build} the build integer.
-  ///
-  /// In en, this message translates to:
-  /// **'New version: {version} ({build})'**
-  String sideDrawerUpdateTitleWithBuild(String version, int build);
-
-  /// Success snackbar shown after the user copies the update download link.
-  ///
-  /// In en, this message translates to:
-  /// **'Link copied'**
-  String get sideDrawerLinkCopied;
 
   /// Section header label in the sidebar grouping pinned conversations at the top.
   ///
@@ -7321,6 +7261,78 @@ abstract class AppLocalizations {
   /// **'Custom Body'**
   String get modelDetailSheetCustomBodyTitle;
 
+  /// Title of the provider model discovery dialog and mobile sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch models'**
+  String get modelFetchTitle;
+
+  /// Placeholder in the search field of the provider model discovery picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Search model names or API IDs'**
+  String get modelFetchSearchHint;
+
+  /// Filter chip for fetched models already in this provider’s configured model list.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get modelFetchAdded;
+
+  /// Short model type label for structured decision models such as Jev, used in provider model discovery filters and model details.
+  ///
+  /// In en, this message translates to:
+  /// **'Decision'**
+  String get modelTypeDecision;
+
+  /// Filter chip for fetched models not yet in this provider’s configured model list.
+  ///
+  /// In en, this message translates to:
+  /// **'Not added'**
+  String get modelFetchNotAdded;
+
+  /// Refresh action and retry button in the provider model discovery picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch again'**
+  String get modelFetchRefresh;
+
+  /// Heading shown when the provider’s model list request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t fetch models'**
+  String get modelFetchFailed;
+
+  /// Recovery hint below a failed request for a provider’s model list.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the API key, the provider URL, and your connection.'**
+  String get modelFetchFailureHint;
+
+  /// Compact mobile footer showing how many models from the fetched catalog are added.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {added} / {total}'**
+  String modelFetchSummary(int added, int total);
+
+  /// Desktop footer showing the count of added models in the fetched catalog and that changes take effect immediately.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {added} / {total} models · Changes saved immediately'**
+  String modelFetchDesktopSummary(int added, int total);
+
+  /// Footer when searching or filtering fetched models. Both counts refer to the matching models.
+  ///
+  /// In en, this message translates to:
+  /// **'{total} matches · {added} added'**
+  String modelFetchFilteredSummary(int added, int total);
+
+  /// Footer action in the Added filter to remove all matching fetched models from the provider list.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all'**
+  String get modelFetchRemoveAll;
+
   /// Tooltip/button text to invert the current selection in the model fetch dialog and chat selection bar.
   ///
   /// In en, this message translates to:
@@ -8065,7 +8077,85 @@ abstract class AppLocalizations {
   /// **'Request'**
   String get modelSpecFormAdvancedSection;
 
-  /// Search field hint text in the model selection sheet, prompting to search models or providers.
+  /// Placeholder in the desktop model selector search field. ID means the model identifier.
+  ///
+  /// In en, this message translates to:
+  /// **'Search model name, ID or provider…'**
+  String get modelSelectSheetDesktopSearchHint;
+
+  /// Tooltip on the model selector button that collapses the favorites and provider sections.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all groups'**
+  String get modelSelectSheetCollapseAll;
+
+  /// Tooltip on the model selector button that expands the favorites and provider sections.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all groups'**
+  String get modelSelectSheetExpandAll;
+
+  /// Mobile model selector action beside Favorites that reveals drag handles to change favorite model order.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get modelSelectSheetSort;
+
+  /// Desktop model selector action beside Favorites and accessible label for the favorite reorder handles on both platforms.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder'**
+  String get modelSelectSheetDragToReorder;
+
+  /// Title of the empty model list when no model matches the search or capability filter.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching models'**
+  String get modelSelectSheetNoMatches;
+
+  /// Help beneath the empty search result in the model selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Try clearing your search or changing the capability filter.'**
+  String get modelSelectSheetNoMatchesHint;
+
+  /// Action in the empty model selector that clears the query and shows all capabilities.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get modelSelectSheetResetFilters;
+
+  /// Desktop model selector keyboard hint for moving the highlighted result with the up and down arrows.
+  ///
+  /// In en, this message translates to:
+  /// **'Move'**
+  String get modelSelectSheetKeyMove;
+
+  /// Desktop model selector keyboard hint for collapsing or expanding a provider or favorites group with the left and right arrows.
+  ///
+  /// In en, this message translates to:
+  /// **'Fold group'**
+  String get modelSelectSheetKeyFold;
+
+  /// Mouse gesture shown as a keycap in the desktop model selector footer.
+  ///
+  /// In en, this message translates to:
+  /// **'Right-click'**
+  String get modelSelectSheetRightClick;
+
+  /// Desktop model selector footer hint for opening the selected model parameter editor with a secondary click.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit parameters'**
+  String get modelSelectSheetEditParameters;
+
+  /// Secondary text on the desktop model selector follow-assistant action. {model} is the display name of the model the chat would inherit.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant: {model}'**
+  String modelSelectSheetAssistantModel(String model);
+
+  /// Placeholder in the mobile model selector for searching models or providers.
   ///
   /// In en, this message translates to:
   /// **'Search models or providers'**
@@ -8077,10 +8167,10 @@ abstract class AppLocalizations {
   /// **'Favorites'**
   String get modelSelectSheetFavoritesSection;
 
-  /// Row label in the model selection sheet for inheriting the assistant's model choice.
+  /// Button in the conversation model selector that removes the model pinned to this conversation and follows the assistant default model.
   ///
   /// In en, this message translates to:
-  /// **'Follow assistant'**
+  /// **'Follow assistant default model'**
   String get modelSelectSheetFollowAssistant;
 
   /// Tooltip on the favorite/pin icon button for a model in the model selection sheet.
@@ -8155,6 +8245,12 @@ abstract class AppLocalizations {
   /// **'Models'**
   String get providerDetailPageModelsTab;
 
+  /// Navigation row label and page title in mobile provider settings for image and request budgets, network proxy, custom requests, and pricing.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get providerDetailPageMore;
+
   /// Title of the custom request page and a nav row label opening it, where per-provider request overrides are edited.
   ///
   /// In en, this message translates to:
@@ -8196,6 +8292,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Leave empty to use default'**
   String get providerDetailPageApiKeyHint;
+
+  /// Sean AI's sponsor description at the top of its provider details in Kelivo. The 20 free trials are chat requests. Keep the model brand 入梦 recognizable.
+  ///
+  /// In en, this message translates to:
+  /// **'Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.'**
+  String get providerSponsorSeanAiDescription;
+
+  /// Mumu API's sponsor description at the top of its provider details in Kelivo. Keep the promo code kelivo lowercase and preserve the line break.
+  ///
+  /// In en, this message translates to:
+  /// **'Mumu API offers direct, stable access to genuine GPT, Claude, Gemini, and other leading models, with transparent 1:1 credit conversion and no conversation storage.\nEnter kelivo to claim exclusive limited-time credits!'**
+  String get providerSponsorMumuApiDescription;
+
+  /// 芯云's sponsor description at the top of its provider details, including its comparison with Gemini for empathetic AI companionship. Keep the brand name 芯云 and the model name deepseek v3.2-wj.
+  ///
+  /// In en, this message translates to:
+  /// **'芯云 self-hosts models for AI emotional companionship. Its most empathetic model, deepseek v3.2-wj, outperforms Gemini at emotional companionship.'**
+  String get providerSponsorXinyunDescription;
 
   /// Tooltip on the eye icon button that hides an obscured value such as an API key or environment variable.
   ///
@@ -8419,11 +8533,17 @@ abstract class AppLocalizations {
   /// **'Sent with POST only. Leave empty to send no body. Content-Type defaults to application/json; add a header to use another format.'**
   String get providerDetailPageBalanceBodyHint;
 
-  /// Label for the JSON path field used to extract the balance value from the response.
+  /// Label for the field that tells the account balance query how to read or calculate the displayed balance from the response JSON.
   ///
   /// In en, this message translates to:
-  /// **'Result JSON Path'**
+  /// **'Balance value'**
   String get providerDetailPageBalanceResultPathLabel;
+
+  /// Helper text under the balance value field. It shows how to divide a JSON field by a number to convert the provider's quota points. {example} is a literal expression such as data.quota / 500000.
+  ///
+  /// In en, this message translates to:
+  /// **'To convert points, use {example}.'**
+  String providerDetailPageBalanceResultPathHint(String example);
 
   /// Button label that triggers a balance query; replaced by the querying label while loading.
   ///
@@ -8623,13 +8743,13 @@ abstract class AppLocalizations {
   /// **'Other'**
   String get providerDetailPageOtherModelsGroupTitle;
 
-  /// Tooltip on the group toggle when all models in the group are already added; clicking removes them.
+  /// Text action in a model discovery group header when all matching models are added. Removes only those matches.
   ///
   /// In en, this message translates to:
   /// **'Remove group'**
   String get providerDetailPageRemoveGroupTooltip;
 
-  /// Tooltip on the group toggle when not all models are added; clicking adds the whole group.
+  /// Text action in a model discovery group header. Adds all matching models in the group to this provider.
   ///
   /// In en, this message translates to:
   /// **'Add group'**
@@ -10231,22 +10351,22 @@ abstract class AppLocalizations {
   /// **'Show model icon in chat messages'**
   String get displaySettingsPageChatModelIconSubtitle;
 
-  /// Toggle row label in display settings that shows or hides token and context usage statistics.
+  /// Master display switch in chat item settings on mobile and desktop. Controls whether token and context statistics are shown in chat.
   ///
   /// In en, this message translates to:
   /// **'Show Token & Context Stats'**
   String get displaySettingsPageShowTokenStatsTitle;
 
-  /// Toggle row label controlling whether token usage is summed across all API requests in a reply; its tip uses the Subtitle key.
+  /// Desktop display settings switch for using the complete reply as the default token usage scope. Also the settings search result for that preference.
   ///
   /// In en, this message translates to:
-  /// **'Show tokens for the entire turn'**
+  /// **'Show whole-turn totals for multiple requests'**
   String get displaySettingsPageShowTotalTokensTitle;
 
-  /// Tooltip text for the total-tokens toggle: sums usage across all requests in a reply, otherwise only the final request; statistics always include all.
+  /// Explanation of the default scope switch in token display settings on mobile and desktop.
   ///
   /// In en, this message translates to:
-  /// **'Sum usage across all API requests in a reply. When off, show only the final request. Statistics always include all requests.'**
+  /// **'Add up all requests when tools are used. Turn off to show only the last request.'**
   String get displaySettingsPageShowTotalTokensSubtitle;
 
   /// Toggle subtitle explaining that token usage and message count are displayed.
@@ -10408,7 +10528,7 @@ abstract class AppLocalizations {
   /// Toggle row label in display settings: selecting an assistant does not auto-close the sidebar.
   ///
   /// In en, this message translates to:
-  /// **'Keep sidebar open when selecting assistant'**
+  /// **'Keep the sidebar open after choosing an assistant'**
   String get displaySettingsPageKeepSidebarOpenOnAssistantTapTitle;
 
   /// Toggle row label in display settings: selecting a topic does not auto-close the sidebar.
@@ -10422,12 +10542,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Don\'t collapse assistant list when closing sidebar'**
   String get displaySettingsPageKeepAssistantListExpandedOnSidebarCloseTitle;
-
-  /// Toggle row label in display settings that shows or hides app update notifications.
-  ///
-  /// In en, this message translates to:
-  /// **'Show Updates'**
-  String get displaySettingsPageShowUpdatesTitle;
 
   /// Toggle subtitle explaining app update notifications are displayed.
   ///
@@ -10585,6 +10699,18 @@ abstract class AppLocalizations {
   /// **'characters'**
   String get displaySettingsPageLongPasteAsFileThresholdUnit;
 
+  /// Behavior settings row and edit dialog title on mobile and desktop. The user sets how many mebibytes of each plain-text attachment Kelivo reads into a chat message.
+  ///
+  /// In en, this message translates to:
+  /// **'Text attachment read limit (MiB)'**
+  String get textAttachmentReadLimitTitle;
+
+  /// Help for the per-file plain-text read limit in behavior settings. The value is a positive whole number of MiB. Text beyond that file size is omitted from the message.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a positive whole number. For larger files, only the beginning is sent.'**
+  String get textAttachmentReadLimitHint;
+
   /// Desktop label for choosing the keyboard shortcut that sends a message.
   ///
   /// In en, this message translates to:
@@ -10704,6 +10830,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hide system title bar'**
   String get linuxHideTitleBarTitle;
+
+  /// Label for an opt-in switch in macOS display settings that changes the Kelivo app icon in the Dock with the system's light or dark appearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Match Dock icon to system appearance'**
+  String get macosDockIconFollowsAppearance;
+
+  /// Tooltip for the macOS Dock icon switch in display settings. It explains that the icon follows the operating system appearance while the app is running.
+  ///
+  /// In en, this message translates to:
+  /// **'While Kelivo is running, its Dock icon switches between light and dark with macOS.'**
+  String get macosDockIconFollowsAppearanceDescription;
+
+  /// Switch in Windows and macOS display settings controlling the visibility of the button that keeps the Kelivo window above other windows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show window pin button'**
+  String get desktopShowWindowPinButton;
+
+  /// Help text for the window pin button visibility switch in desktop display settings. Hiding the control preserves the current session's window stacking order.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinning lasts until you unpin or quit Kelivo, even if you hide the button.'**
+  String get desktopShowWindowPinButtonDescription;
+
+  /// Tooltip and accessibility label on the desktop window pin button when the window is unpinned. Activating it keeps Kelivo above other windows.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep window on top'**
+  String get desktopPinWindow;
+
+  /// Tooltip and accessibility label on the desktop window pin button when the window is pinned. Activating it restores the normal window stacking order.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin window'**
+  String get desktopUnpinWindow;
+
+  /// Error notification shown when the system fails to apply a user's request to pin or unpin the desktop window.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change the window’s always-on-top state.'**
+  String get desktopWindowPinError;
 
   /// Tip under the Linux title-bar toggle warning that window buttons are also hidden and the window manager must be used.
   ///
@@ -16327,24 +16495,6 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{Ask 1 question} other{Ask {count} questions}}'**
   String askUserCardQuestionCount(int count);
 
-  /// Row in the token detail popup showing the prompt token count; {count} is the number of tokens.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} tokens'**
-  String tokenDetailPromptTokens(int count);
-
-  /// Prompt token row showing total tokens with the cached portion in parentheses; {count} total, {cached} cached.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} tokens ({cached} cached)'**
-  String tokenDetailPromptTokensWithCache(int count, int cached);
-
-  /// Row in the token detail popup showing the completion token count; {count} is the number of tokens.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} tokens'**
-  String tokenDetailCompletionTokens(int count);
-
   /// Row in the token detail popup showing generation speed in tokens per second; {value} is the formatted rate.
   ///
   /// In en, this message translates to:
@@ -16357,41 +16507,11 @@ abstract class AppLocalizations {
   /// **'{value}s'**
   String tokenDetailDuration(String value);
 
-  /// Row in the token detail popup showing seconds from request preparation to the first client-received reasoning-start event or non-empty output, whichever arrives first. This is response activity, not the server's hidden reasoning-token time. {value} is the formatted duration in seconds.
-  ///
-  /// In en, this message translates to:
-  /// **'{value}s (first response)'**
-  String tokenDetailFirstResponse(String value);
-
-  /// Row in the token detail popup showing seconds from request preparation to the first non-empty content received, such as a public reasoning summary, answer text, tool input, image or file. A reasoning-start event alone does not count. {value} is the formatted duration in seconds.
-  ///
-  /// In en, this message translates to:
-  /// **'{value}s (first output)'**
-  String tokenDetailFirstOutput(String value);
-
-  /// Label showing the total token count, used in the token display widget and stats usage chart; {count} is the number.
+  /// Token count with its unit in the reply footer and usage panel. The count is already formatted, such as 14.3k or 14,342.
   ///
   /// In en, this message translates to:
   /// **'{count} tokens'**
-  String tokenDetailTotalTokens(int count);
-
-  /// Row in the token detail popup showing reasoning token count; {count} is the number of tokens.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} tokens'**
-  String tokenDetailReasoningTokens(int count);
-
-  /// Row in the token detail popup showing cache write token count; {count} is the number of tokens.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} cache write tokens'**
-  String tokenDetailCacheWriteTokens(int count);
-
-  /// Row in the token detail popup showing the monetary cost; {amount} is the preformatted cost string.
-  ///
-  /// In en, this message translates to:
-  /// **'{amount}'**
-  String tokenDetailCost(String amount);
+  String tokenDetailTotalTokens(String count);
 
   /// App bar title of the debug settings page.
   ///
@@ -17797,17 +17917,53 @@ abstract class AppLocalizations {
   /// **'Set aside by recovery'**
   String get localSnapshotKindRecovered;
 
-  /// Summary of a copy's contents as pluralized chat and message counts; falls back to the unknown string when counts are unavailable.
+  /// Summary on a local copy card and in its read-only viewer. The placeholders count chats and messages in this copy.
   ///
   /// In en, this message translates to:
   /// **'{conversations, plural, =1{1 chat} other{{conversations} chats}} · {messages, plural, =1{1 message} other{{messages} messages}}'**
   String localSnapshotCopyContents(int conversations, int messages);
 
-  /// Shown in place of the contents summary when conversation/message counts are not yet known and require a restore to confirm.
+  /// Action on a local database copy card and title of its read-only chat viewer.
   ///
   /// In en, this message translates to:
-  /// **'Contents unknown until restored'**
-  String get localSnapshotCopyContentsUnknown;
+  /// **'View chats'**
+  String get localSnapshotViewChats;
+
+  /// Search field hint above the list of chats in the selected local copy. It matches chat titles.
+  ///
+  /// In en, this message translates to:
+  /// **'Search chat titles'**
+  String get localSnapshotSearchTitles;
+
+  /// Empty detail pane in the wide local copy viewer before a chat is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a chat to read its messages'**
+  String get localSnapshotChooseChat;
+
+  /// Empty state when the selected chat in a local copy contains no messages.
+  ///
+  /// In en, this message translates to:
+  /// **'This chat has no messages'**
+  String get localSnapshotEmptyChat;
+
+  /// Placeholder for a saved message with no displayable text or attachments in the local copy viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'No text to preview'**
+  String get localSnapshotNoText;
+
+  /// Read-only viewer error when this local copy requires a newer database or archive format.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Kelivo to view this copy.'**
+  String get localSnapshotPreviewTooNew;
+
+  /// Read-only viewer error when a local copy fails its archive or database integrity checks.
+  ///
+  /// In en, this message translates to:
+  /// **'This copy could not be verified.'**
+  String get localSnapshotPreviewInvalid;
 
   /// Short badge/status label indicating a copy is pinned and thus kept from automatic cleanup.
   ///
@@ -17820,6 +17976,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restore'**
   String get localSnapshotActionRestore;
+
+  /// Action on a local copy card and its confirmation button that restores the whole copy, replacing current chats and settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore all'**
+  String get localSnapshotRestoreAll;
 
   /// Button label and file-save dialog title for exporting a copy to a file.
   ///
@@ -18090,6 +18252,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This file is too large to preview. Open it externally instead.'**
   String get workspacePreviewFileTooLarge;
+
+  /// Button at the top of a writable workspace file preview that opens the original text for editing.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get workspacePreviewEdit;
+
+  /// Status beside the workspace text editor title while its draft differs from the original file.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes'**
+  String get workspaceEditorUnsaved;
+
+  /// Unsaved workspace file confirmation before closing its editor. name is the displayed filename.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes to {name} before leaving?'**
+  String workspaceEditorLeavePrompt(String name);
+
+  /// Action that dismisses a workspace file confirmation and keeps the current draft open.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get workspaceEditorKeepEditing;
+
+  /// Destructive action that drops the unsaved workspace file draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes'**
+  String get workspaceEditorDiscard;
+
+  /// Title of the workspace editor dialog when the original file changed, moved, or was deleted before saving.
+  ///
+  /// In en, this message translates to:
+  /// **'File changed on disk'**
+  String get workspaceEditorConflict;
+
+  /// Explains the choices when a workspace text draft conflicts with the current file on disk.
+  ///
+  /// In en, this message translates to:
+  /// **'Your draft is safe. Save a separate copy, or load the current file and discard your changes.'**
+  String get workspaceEditorConflictMessage;
+
+  /// Workspace file conflict action that creates a uniquely named sibling file containing the draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a copy'**
+  String get workspaceEditorSaveCopy;
+
+  /// Workspace text editor conflict action that discards the draft and reloads the original file from disk.
+  ///
+  /// In en, this message translates to:
+  /// **'Load latest version'**
+  String get workspaceEditorReload;
+
+  /// Quiet status in a workspace text preview when the file exceeds the size, line count, or line length supported by the editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Large files and long text are available in preview only.'**
+  String get workspaceEditorLargePreview;
+
+  /// Status in a workspace text preview for binary content or an encoding the editor cannot save losslessly.
+  ///
+  /// In en, this message translates to:
+  /// **'This text encoding is available in preview only.'**
+  String get workspaceEditorEncoding;
+
+  /// Status in a workspace file preview when its source has no write permission.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only location'**
+  String get workspaceEditorReadOnly;
 
   /// Segmented tab label in CSV/HTML previews switching to the raw source view.
   ///
@@ -18775,7 +19009,7 @@ abstract class AppLocalizations {
   /// **'Read file'**
   String get workspaceToolTitleReadFile;
 
-  /// Title for the view_image tool card and the image viewing entry in mobile and desktop chat tool menus.
+  /// Action label for view_image in the workspace tool list and on its tool calls in chat.
   ///
   /// In en, this message translates to:
   /// **'View image'**
@@ -28530,7 +28764,7 @@ abstract class AppLocalizations {
   /// **'Some copies were made by a newer version of Kelivo. Update Kelivo before restoring them. These copies have been kept.'**
   String get recoveryCopiesNeedUpdate;
 
-  /// Label for the conversation image recall switch in the image context panel and mobile/desktop chat tool menus. Controls the historical-image capability of view_image.
+  /// Switch in the Image Context panel that lets the model retrieve historical images from this conversation using view_image.
   ///
   /// In en, this message translates to:
   /// **'Allow the model to recall images'**
@@ -29838,6 +30072,54 @@ abstract class AppLocalizations {
   /// **'Turn on the languages to show. Drag to reorder.'**
   String get translationLanguageManagerHint;
 
+  /// Action in the translation language manager and title of the form for adding a custom target language for model translations.
+  ///
+  /// In en, this message translates to:
+  /// **'Add language'**
+  String get translationLanguageManagerAdd;
+
+  /// Tooltip on a custom target's edit button and title of the form for changing that translation language's name or flag.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit language'**
+  String get translationLanguageManagerEdit;
+
+  /// Destructive action in the edit form that removes the custom translation language from the draft list. The change takes effect when the user saves the language manager.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete language'**
+  String get translationLanguageManagerDelete;
+
+  /// Text field label when adding a custom translation target. The entered name appears in the picker and is passed to the translation model, for example Cantonese or Brazilian Portuguese.
+  ///
+  /// In en, this message translates to:
+  /// **'Language name'**
+  String get translationLanguageManagerName;
+
+  /// Text field label in the custom translation language form. The user can paste a single flag emoji to display beside the language name. Leaving the field blank uses a globe.
+  ///
+  /// In en, this message translates to:
+  /// **'Flag emoji (optional)'**
+  String get translationLanguageManagerFlag;
+
+  /// Validation message in the custom translation language form when the optional flag field contains text other than a single country or regional flag emoji.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a single flag emoji.'**
+  String get translationLanguageManagerInvalidFlag;
+
+  /// Confirmation button in the custom translation language form. Adds the entered language to the draft list.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get translationLanguageManagerAddAction;
+
+  /// Validation message below the custom translation language name field when the same name already exists among visible or hidden translation targets.
+  ///
+  /// In en, this message translates to:
+  /// **'This language is already in the list.'**
+  String get translationLanguageManagerDuplicate;
+
   /// Section heading above the enabled translation languages. These languages appear in translation menus in this order.
   ///
   /// In en, this message translates to:
@@ -29933,6 +30215,576 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Custom'**
   String get themePaletteCustom;
+
+  /// Generic 'Close' button label used in dialogs such as compression controls and context operation actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get statsPageClose;
+
+  /// Date range option on the statistics page: today only.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get statsPageRangeToday;
+
+  /// Date range option on the statistics page: the last seven days including today.
+  ///
+  /// In en, this message translates to:
+  /// **'7 Days'**
+  String get statsPageRangeLast7Days;
+
+  /// Date range option on the statistics page: the current calendar month so far.
+  ///
+  /// In en, this message translates to:
+  /// **'This Month'**
+  String get statsPageRangeThisMonth;
+
+  /// Tab on the statistics page showing the summary cards and charts.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get statsPageTabOverview;
+
+  /// Tab on the statistics page listing every recorded model request.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests'**
+  String get statsPageTabRequests;
+
+  /// Heatmap metric option on the statistics page: number of chat messages per day.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get statsPageHeatMessages;
+
+  /// Metric option on the statistics page: token count.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens'**
+  String get statsPageMetricTokens;
+
+  /// Metric option on the statistics page: money spent.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost'**
+  String get statsPageMetricCost;
+
+  /// Metric option on the statistics page: number of model requests.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests'**
+  String get statsPageMetricRequests;
+
+  /// Line under the statistics heatmap; {active} is the number of days with activity in the past year and {streak} the longest run of consecutive active days.
+  ///
+  /// In en, this message translates to:
+  /// **'Past year · {active} active days · longest streak {streak} days'**
+  String statsPageHeatmapSummary(int active, int streak);
+
+  /// Caption above the total cost on the statistics page, for the selected date range.
+  ///
+  /// In en, this message translates to:
+  /// **'Spent'**
+  String get statsPageCostTitle;
+
+  /// Badge next to the total cost on the statistics page; {change} is a signed percentage such as +12.4% compared with the preceding period of equal length.
+  ///
+  /// In en, this message translates to:
+  /// **'{change} vs. previous period'**
+  String statsPageCostChange(String change);
+
+  /// Statistics page summary; {count} is an already formatted number of model requests.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} requests'**
+  String statsPageRequestCount(String count);
+
+  /// Compact request count in statistics tables; {count} is an already formatted number of model requests.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}×'**
+  String statsPageRequestTimes(String count);
+
+  /// Statistics page summary; {count} is an already formatted token amount such as 34.4M.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tokens'**
+  String statsPageTokenCount(String count);
+
+  /// Statistics page summary; {rate} is the percentage of input tokens read from the prompt cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit {rate}'**
+  String statsPageCacheHit(String rate);
+
+  /// Option on the statistics page that splits the cost by provider.
+  ///
+  /// In en, this message translates to:
+  /// **'By Provider'**
+  String get statsPageByProvider;
+
+  /// Option on the statistics page that splits the cost by model.
+  ///
+  /// In en, this message translates to:
+  /// **'By Model'**
+  String get statsPageByModel;
+
+  /// Option on the statistics page that splits the cost by what the request was for.
+  ///
+  /// In en, this message translates to:
+  /// **'By Purpose'**
+  String get statsPageByPurpose;
+
+  /// Option on the statistics page that splits the cost by assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'By Assistant'**
+  String get statsPageByAssistant;
+
+  /// Short label for the provider split option on a narrow statistics page.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider'**
+  String get statsPageDimensionProvider;
+
+  /// Statistics page label for the remaining smaller items grouped together, and for requests with no specific purpose.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get statsPageOther;
+
+  /// Title of the statistics card with the bar chart of usage over time.
+  ///
+  /// In en, this message translates to:
+  /// **'Trend'**
+  String get statsPageTrendTitle;
+
+  /// Title of the statistics card that splits tokens into uncached input, cache reads, cache writes and output.
+  ///
+  /// In en, this message translates to:
+  /// **'Token Breakdown'**
+  String get statsPageCompositionTitle;
+
+  /// Row in the token breakdown card: input tokens that were not served from the prompt cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncached input'**
+  String get statsPageUncachedInput;
+
+  /// Row and column label on the statistics page: input tokens read from the prompt cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache read'**
+  String get statsPageCacheRead;
+
+  /// Row in the token breakdown card: input tokens written to the prompt cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache write'**
+  String get statsPageCacheWrite;
+
+  /// Row in the token breakdown card: output tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get statsPageOutput;
+
+  /// Row in the token breakdown card: the part of the output tokens spent on reasoning.
+  ///
+  /// In en, this message translates to:
+  /// **'Of which reasoning'**
+  String get statsPageReasoning;
+
+  /// Explanation under the token breakdown card on the statistics page.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache reads are billed at the cache price, so a higher hit rate makes the same input cheaper.'**
+  String get statsPageCacheHint;
+
+  /// Title of the statistics card and column that show what requests were made for.
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose'**
+  String get statsPagePurposeTitle;
+
+  /// Note on the purpose card of the statistics page: background requests such as titles and translation are included.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests besides chat are counted here too'**
+  String get statsPagePurposeHint;
+
+  /// Request purpose on the statistics page: the first model request of a chat reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get statsPagePurposeChat;
+
+  /// Request purpose on the statistics page: follow-up model requests made after tool calls within one reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool rounds'**
+  String get statsPagePurposeToolRound;
+
+  /// Request purpose on the statistics page: generating conversation titles.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles'**
+  String get statsPagePurposeTitleGeneration;
+
+  /// Request purpose on the statistics page: summarizing a conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Summaries'**
+  String get statsPagePurposeSummary;
+
+  /// Request purpose on the statistics page: translating text.
+  ///
+  /// In en, this message translates to:
+  /// **'Translation'**
+  String get statsPagePurposeTranslate;
+
+  /// Request purpose on the statistics page: reading text from images.
+  ///
+  /// In en, this message translates to:
+  /// **'OCR'**
+  String get statsPagePurposeOcr;
+
+  /// Request purpose on the statistics page: generating suggested follow-up questions.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestions'**
+  String get statsPagePurposeSuggestion;
+
+  /// Request purpose on the statistics page: maintaining assistant memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get statsPagePurposeMemory;
+
+  /// Request purpose on the statistics page: compressing conversation context.
+  ///
+  /// In en, this message translates to:
+  /// **'Context compression'**
+  String get statsPagePurposeCompression;
+
+  /// Request purpose on the statistics page: scheduled tasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled tasks'**
+  String get statsPagePurposeScheduled;
+
+  /// Request purpose on the statistics page: text requests made by the media creation workspace, such as prompt enhancement.
+  ///
+  /// In en, this message translates to:
+  /// **'Creation'**
+  String get statsPagePurposeMedia;
+
+  /// Title of the statistics card listing usage per model.
+  ///
+  /// In en, this message translates to:
+  /// **'Models'**
+  String get statsPageModelTitle;
+
+  /// Column header in statistics tables: number of model requests.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests'**
+  String get statsPageRequestsColumn;
+
+  /// Column header in statistics tables: input tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Input'**
+  String get statsPageInputColumn;
+
+  /// Column header in statistics tables: output tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get statsPageOutputColumn;
+
+  /// Column header in the statistics model table: share of input tokens read from the cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit'**
+  String get statsPageCacheHitColumn;
+
+  /// Column header in statistics tables: output speed in tokens per second.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get statsPageSpeedColumn;
+
+  /// Column header in statistics tables: money spent.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost'**
+  String get statsPageCostColumn;
+
+  /// Column header in the statistics request list: when the request was made.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get statsPageTimeColumn;
+
+  /// Column header in the statistics request list: how long the request took.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get statsPageDurationColumn;
+
+  /// Output speed in statistics tables; {speed} is tokens per second as a whole number.
+  ///
+  /// In en, this message translates to:
+  /// **'{speed} tok/s'**
+  String statsPageSpeedValue(String speed);
+
+  /// Footnote on the statistics model card explaining the ≈ prefix on token counts.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ marks usage the provider did not report; it was estimated locally.'**
+  String get statsPageEstimatedHint;
+
+  /// Badge on the statistics page for a model or request that has no price configured, so its cost is unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'No price'**
+  String get statsPageUnpriced;
+
+  /// Action on the statistics model card that opens the model settings to enter a price.
+  ///
+  /// In en, this message translates to:
+  /// **'Set price'**
+  String get statsPageSetPrice;
+
+  /// Action on a statistics card that expands a truncated list.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get statsPageShowMore;
+
+  /// Action on a statistics card that collapses an expanded list.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get statsPageShowLess;
+
+  /// Title of the statistics card ranking conversations by cost.
+  ///
+  /// In en, this message translates to:
+  /// **'Top Conversations'**
+  String get statsPageConversationTitle;
+
+  /// Title of a ranking card at the bottom of the statistics page: models ordered by how many chat messages they wrote in the date range.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Usage'**
+  String get statsPageModelUsageTitle;
+
+  /// Title of a ranking card at the bottom of the statistics page: assistants ordered by how many conversations (topics) they have in the date range.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant Usage'**
+  String get statsPageAssistantUsageTitle;
+
+  /// Title of a ranking card at the bottom of the statistics page: conversations (topics) ordered by how many messages they hold in the date range.
+  ///
+  /// In en, this message translates to:
+  /// **'Topic Volume'**
+  String get statsPageTopicVolumeTitle;
+
+  /// Left column header of the topic-volume ranking card on the statistics page; a topic is a conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Topic'**
+  String get statsPageTopicColumn;
+
+  /// Right column header of the model-usage and topic-volume ranking cards on the statistics page: the number of chat messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get statsPageMessagesColumn;
+
+  /// Right column header of the assistant-usage ranking card on the statistics page: the number of conversations (topics).
+  ///
+  /// In en, this message translates to:
+  /// **'Topics'**
+  String get statsPageTopicsColumn;
+
+  /// Action on a statistics ranking card that opens the full list in a dialog or a new page.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get statsPageShowAll;
+
+  /// Placeholder inside a statistics ranking card that has no rows for the date range.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet'**
+  String get statsPageRankEmpty;
+
+  /// Statistics page label for usage whose conversation has since been deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted conversation'**
+  String get statsPageDeletedConversation;
+
+  /// Statistics page label for usage whose assistant has since been deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted assistant'**
+  String get statsPageDeletedAssistant;
+
+  /// Title of the statistics card showing remaining usage windows of signed-in subscription accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription Quota'**
+  String get statsPageQuotaTitle;
+
+  /// Body of the empty state on the statistics page when the selected range has no recorded requests.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage is recorded from your next message on. Deleting a conversation does not erase what it already used.'**
+  String get statsPageEmptyBody;
+
+  /// Warning on the statistics cost card; {count} is the number of models without a configured price and {tokens} the formatted token amount they used.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 model has no price} other{{count} models have no price}}; {tokens} tokens are not included in the cost.'**
+  String statsPageUnpricedNotice(int count, String tokens);
+
+  /// Notice on the statistics cost card; {count} is the number of requests whose stored cost is in a currency other than the display currency and cannot be converted because no exchange rate is set. Setting the rate in the display currency form includes them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 request is} other{{count} requests are}} priced in another currency and not included. Set an exchange rate to include them.'**
+  String statsPageOtherCurrencyNotice(int count);
+
+  /// Footnote at the bottom of the statistics page.
+  ///
+  /// In en, this message translates to:
+  /// **'Costs are estimated locally from your prices, rates and exchange rate. Your provider\'s bill is authoritative.'**
+  String get statsPageFootnote;
+
+  /// Action at the bottom of the statistics page, and the title of its confirmation, that recomputes stored costs.
+  ///
+  /// In en, this message translates to:
+  /// **'Recalculate at current prices'**
+  String get statsPageReprice;
+
+  /// Confirmation text before recomputing stored costs on the statistics page.
+  ///
+  /// In en, this message translates to:
+  /// **'Costs in the selected date range will be recalculated with today\'s model prices, provider rates and exchange rate. Requests whose model no longer has a price keep their cost.'**
+  String get statsPageRepriceBody;
+
+  /// Action at the bottom of the statistics page and title of the form that chooses the currency costs are shown in.
+  ///
+  /// In en, this message translates to:
+  /// **'Display currency'**
+  String get statsPageCurrencyTitle;
+
+  /// Field in the display currency form: how many Chinese yuan one US dollar is worth.
+  ///
+  /// In en, this message translates to:
+  /// **'Exchange rate'**
+  String get statsPageCurrencyRateLabel;
+
+  /// Hint under the exchange rate field in the display currency form.
+  ///
+  /// In en, this message translates to:
+  /// **'Used to convert prices listed in the other currency. Leave empty to keep them unconverted.'**
+  String get statsPageCurrencyRateHint;
+
+  /// Badge in the statistics request list for a request the user stopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get statsPageRequestStopped;
+
+  /// Badge in the statistics request list for a request that ended with an error.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get statsPageRequestFailed;
+
+  /// Badge in the statistics request list for an entry imported from a message that predates usage recording.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get statsPageRequestBackfilled;
+
+  /// Title of the provider pricing form; {name} is the provider name.
+  ///
+  /// In en, this message translates to:
+  /// **'Pricing · {name}'**
+  String providerPricingTitle(String name);
+
+  /// Row and tooltip in provider settings that opens the pricing form (price rate and top-up rate).
+  ///
+  /// In en, this message translates to:
+  /// **'Pricing'**
+  String get providerPricingEntry;
+
+  /// Field in the provider pricing form: the multiplier this provider applies to model list prices.
+  ///
+  /// In en, this message translates to:
+  /// **'Price rate'**
+  String get providerPricingRateLabel;
+
+  /// Suffix after the price rate field in the provider pricing form.
+  ///
+  /// In en, this message translates to:
+  /// **'× list price'**
+  String get providerPricingRateSuffix;
+
+  /// Hint under the price rate field in the provider pricing form.
+  ///
+  /// In en, this message translates to:
+  /// **'What this provider bills relative to the model\'s list price. 1 means the list price.'**
+  String get providerPricingRateHint;
+
+  /// Field in the provider pricing form: what one unit of the provider's credit cost the user in the display currency.
+  ///
+  /// In en, this message translates to:
+  /// **'Top-up rate'**
+  String get providerPricingTopUpLabel;
+
+  /// Suffix after the top-up rate field in the provider pricing form; the field holds the price paid for one unit of provider credit.
+  ///
+  /// In en, this message translates to:
+  /// **'= 1 credit'**
+  String get providerPricingTopUpSuffix;
+
+  /// Hint under the top-up rate field in the provider pricing form.
+  ///
+  /// In en, this message translates to:
+  /// **'What one unit of this provider\'s credit cost you. Leave empty to use the list currency.'**
+  String get providerPricingTopUpHint;
+
+  /// Heading of the worked example in the provider pricing form.
+  ///
+  /// In en, this message translates to:
+  /// **'A model listed at \$1.00 per million tokens costs'**
+  String get providerPricingExampleTitle;
+
+  /// Line in the provider pricing example: the unmodified list price.
+  ///
+  /// In en, this message translates to:
+  /// **'List price'**
+  String get providerPricingExampleList;
+
+  /// Line in the provider pricing example; {rate} is the entered price rate.
+  ///
+  /// In en, this message translates to:
+  /// **'× price rate {rate}'**
+  String providerPricingExampleRate(String rate);
+
+  /// Line in the provider pricing example; {rate} is the entered top-up rate.
+  ///
+  /// In en, this message translates to:
+  /// **'× top-up rate {rate}'**
+  String providerPricingExampleTopUp(String rate);
 
   /// Title for an imported native compaction at the start of a new chat, shown in the timeline, context operation list and details. It is opaque context carried over from another chat, not a locally undoable compression. No placeholders.
   ///
@@ -30227,6 +31079,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter 1–3650 days.'**
   String get storageAttachmentRetentionInvalidDays;
+
+  /// Button in Storage Space image details for explicitly deleting one image referenced by chats.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete local image'**
+  String get storageAttachmentDeleteLocalImage;
+
+  /// Confirmation for deleting a single local chat image. The affected chat names appear below this message.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this image from this device? The chats listed below will keep their messages, but the image will no longer be available to view or send.'**
+  String get storageAttachmentDeleteLocalImageConfirm;
+
+  /// Storage Space notice when a confirmed image cannot be removed, for example because a draft, appearance setting or active reply needs it.
+  ///
+  /// In en, this message translates to:
+  /// **'The image was kept. Its usage changed or it is still needed by another feature.'**
+  String get storageAttachmentImageRetained;
+
+  /// Placeholder shown in a chat at the position of a local image the user explicitly deleted in Storage Space.
+  ///
+  /// In en, this message translates to:
+  /// **'Image deleted'**
+  String get storageAttachmentImageDeleted;
+
+  /// Hint when usage details are enabled in the Storage Space image gallery. Describes manual selection and the per-photo chat source action.
+  ///
+  /// In en, this message translates to:
+  /// **'Select photos to delete. Tap a chat name below a photo to view its original message.'**
+  String get storageAttachmentImagesCleanupHint;
+
+  /// Compact toggle button beside the selection actions in the Storage Space image gallery. Shows or hides chat reference details and cleanup of unused images. The image type filters are always available.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage details'**
+  String get storageImagesShowUsage;
+
+  /// Confirmation before deleting selected images from this device. count is the number eligible for removal and chats is the number of distinct affected conversations, including forks. Chat text is retained. Keep count and chats numeric in each plural form, including one for values like 21 in Russian.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {count, plural, one{{count} local image} other{{count} local images}}? {chats, plural, =0{No chats use these images.} one{{chats} chat will show “Image deleted” in place of its pictures.} other{{chats} chats will show “Image deleted” in place of their pictures.}}'**
+  String storageImagesConfirmRemoval(int count, int chats);
+
+  /// Additional line in the image deletion confirmation when some selected images are protected or no longer match the selected files. count is the number skipped. Keep its numeric placeholder even in the one form.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} selected image will be kept.} other{{count} selected images will be kept.}}'**
+  String storageImagesKeptCount(int count);
+
+  /// Storage Space notification after the original was removed but a conversation copy could not be cleaned. Cleanup is retried during attachment maintenance.
+  ///
+  /// In en, this message translates to:
+  /// **'Image deleted. Kelivo will retry cleaning up its conversation copies.'**
+  String get storageAttachmentImageCopiesPending;
+
+  /// Storage Space notice when an active compressed chat context retains the image and would otherwise keep sending its stored pixels.
+  ///
+  /// In en, this message translates to:
+  /// **'This image is protected because a compressed chat context may still send a saved copy.'**
+  String get storageAttachmentImageFrozen;
+
+  /// Button beside a chat name in Storage Space image details. On demand, find the first currently selected message that uses this image and highlight it in that chat.
+  ///
+  /// In en, this message translates to:
+  /// **'View original message'**
+  String get storageImageShowSource;
+
+  /// Notice in Storage Space image details when the image is used only by other revisions, or the message or its attachment has been removed.
+  ///
+  /// In en, this message translates to:
+  /// **'No message using this image was found in the current version of this chat.'**
+  String get storageImageSourceNotFound;
+
+  /// Notice shown only after the user requests an original image message while a chat reply is being generated. The lookup yields to the reply.
+  ///
+  /// In en, this message translates to:
+  /// **'A reply is being generated. Try again when it finishes.'**
+  String get storageImageSourceBusy;
+
+  /// Storage Space image details message when a requested lookup cannot read the chat database.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t look up the original message. Try again.'**
+  String get storageImageSourceFailed;
 
   /// Title of the information dialog opened by tapping an attachment status label. Shows its chats or cleanup status; this is not the automatic-cleanup settings dialog.
   ///
@@ -30888,6 +31824,18 @@ abstract class AppLocalizations {
   /// **'The password couldn’t be saved on this device. This backup will continue.'**
   String get backupManualPasswordNotSaved;
 
+  /// Label of the algorithm picker in backup settings. It selects the cipher for future encrypted backups and is also the picker title.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption algorithm'**
+  String get backupEncryptionAlgorithm;
+
+  /// Footer in the backup encryption algorithm picker. Explains the default and why someone might choose the faster option. Keep both algorithm names unchanged. The restore requirement applies to backups created with ChaCha20-Poly1305.
+  ///
+  /// In en, this message translates to:
+  /// **'AES-256-GCM is the default. ChaCha20-Poly1305 can speed up large backups. To restore them, use a version of Kelivo that supports ChaCha20-Poly1305.'**
+  String get backupEncryptionAlgorithmHint;
+
   /// Action in backup encryption settings to choose a new password for future external backups while keeping encryption enabled.
   ///
   /// In en, this message translates to:
@@ -31422,10 +32370,10 @@ abstract class AppLocalizations {
   /// **'Layout'**
   String get sidebarLayoutTitle;
 
-  /// Mobile sidebar layout preset matching the original Kelivo layout with icon entries and the user bar at the bottom.
+  /// Name of the classic mobile sidebar preset with icon shortcuts and the user bar at the bottom.
   ///
   /// In en, this message translates to:
-  /// **'Current layout'**
+  /// **'Classic'**
   String get sidebarPresetCurrent;
 
   /// Mobile sidebar layout preset with a list of entry rows near the top.
@@ -31443,7 +32391,7 @@ abstract class AppLocalizations {
   /// Mobile sidebar layout preset placing all fixed blocks above the scrolling conversation list.
   ///
   /// In en, this message translates to:
-  /// **'All at the top'**
+  /// **'Top navigation'**
   String get sidebarPresetAllTop;
 
   /// Status in Sidebar settings when the custom block order does not match a preset.
@@ -31455,13 +32403,13 @@ abstract class AppLocalizations {
   /// Heading above the reorderable sidebar blocks.
   ///
   /// In en, this message translates to:
-  /// **'Arrange blocks'**
+  /// **'Sidebar order'**
   String get sidebarReorderTitle;
 
   /// Instruction for moving fixed sidebar blocks around the non-draggable conversation list separator.
   ///
   /// In en, this message translates to:
-  /// **'Drag above or below the conversation list'**
+  /// **'Drag a handle to move an item above or below the conversation list.'**
   String get sidebarReorderHint;
 
   /// Accessible label for the reorder handle. Drag it or use Up and Down when focused.
@@ -31512,10 +32460,10 @@ abstract class AppLocalizations {
   /// **'Bottom'**
   String get sidebarBlockBottom;
 
-  /// Label next to the List or Icons segmented control in the mobile Sidebar settings.
+  /// Label beside the icon or list style picker for mobile sidebar shortcuts.
   ///
   /// In en, this message translates to:
-  /// **'Display as'**
+  /// **'Shortcut style'**
   String get sidebarDisplayAs;
 
   /// Sidebar display style with navigation entries as full-width rows.
@@ -31611,26 +32559,26 @@ abstract class AppLocalizations {
   /// Switch controlling the presence of the Customize sidebar shortcut in the mobile sidebar More entries.
   ///
   /// In en, this message translates to:
-  /// **'Show Customize sidebar in More'**
+  /// **'Show sidebar settings in More'**
   String get sidebarShowCustomizeInMore;
 
-  /// Subtitle reassuring users that they can still reach Sidebar settings after hiding the shortcut.
+  /// Alternative navigation path to the mobile sidebar settings when its shortcut in More is hidden.
   ///
   /// In en, this message translates to:
-  /// **'You can always change it here'**
+  /// **'Also available in Settings › Preferences › Sidebar.'**
   String get sidebarShowCustomizeInMoreHint;
+
+  /// Switch in mobile Sidebar settings under Search field. When enabled, the magnifying glass and placeholder text are centered together inside the sidebar search field. By default they align to the start.
+  ///
+  /// In en, this message translates to:
+  /// **'Center the icon and hint text'**
+  String get sidebarCenterSearchContent;
 
   /// Switch for hiding the assistant selector when the user has only one assistant.
   ///
   /// In en, this message translates to:
-  /// **'Hide assistant row when there is only one'**
+  /// **'Hide the switcher when there is only one assistant'**
   String get sidebarHideSingleAssistant;
-
-  /// Description of the normal behavior for the single-assistant selector.
-  ///
-  /// In en, this message translates to:
-  /// **'The assistant row is shown by default'**
-  String get sidebarHideSingleAssistantHint;
 
   /// Action in the desktop sidebar customization panel to restore the default navigation icon order and visibility.
   ///
@@ -31704,10 +32652,10 @@ abstract class AppLocalizations {
   /// **'Delete topic'**
   String get creationDeleteTopic;
 
-  /// Confirmation body for deleting an entire media creation topic.
+  /// Confirmation body for deleting an entire media creation topic. Explains the effect on linked chat images and creation references.
   ///
   /// In en, this message translates to:
-  /// **'Delete this topic and all its creations?'**
+  /// **'Delete this topic and all its creations? Linked images in chats and reference lists will also become unavailable.'**
   String get creationDeleteTopicBody;
 
   /// Image mode in the creation composer. Produces still images.
@@ -31793,6 +32741,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reference images must total 20 MB or less.'**
   String get creationReferenceTooLarge;
+
+  /// Label above the reference images and video frames selector in the Create video composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Image use'**
+  String get creationImageUse;
+
+  /// Model editor label for automatic routing. The protocol placeholder is the name of the creation API actually selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto · {protocol}'**
+  String creationAutoProtocol(String protocol);
+
+  /// Model editor name for a video API that accepts only a first frame. The protocol placeholder is the API name.
+  ///
+  /// In en, this message translates to:
+  /// **'{protocol} (first frame only)'**
+  String creationProtocolFirstFrameOnly(String protocol);
+
+  /// Hint below the creation API selector for a Seedance model using a generic video gateway.
+  ///
+  /// In en, this message translates to:
+  /// **'The name suggests a Seedance model'**
+  String get creationSeedanceProtocolHint;
+
+  /// Action in the model editor to explicitly select the Ark / Seedance video API for a custom gateway.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Ark / Seedance'**
+  String get creationSwitchToArk;
+
+  /// Hint beside the Undo action after selecting the Ark video API on a custom gateway.
+  ///
+  /// In en, this message translates to:
+  /// **'Using Ark / Seedance. Your gateway must support the Ark API.'**
+  String get creationArkRelayHint;
+
+  /// Hint under the display name of an Ark endpoint whose model family is unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the model name, such as Seedance 2.5, to identify this endpoint.'**
+  String get creationArkEndpointNameHint;
+
+  /// Confirmation below the display name of an Ark endpoint. The model placeholder is the recognized model family.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognized from the name as {model}'**
+  String creationArkEndpointRecognized(String model);
+
+  /// Help for the maximum number of ordinary reference images a video model can use independently of first and last frames.
+  ///
+  /// In en, this message translates to:
+  /// **'Set to zero to hide reference image mode for this video model.'**
+  String get creationVideoReferenceLimitHelp;
+
+  /// Tooltip for the number of images kept in the inactive video image mode. The count placeholder is the number of retained images.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} images kept'**
+  String creationKeptImageCount(int count);
 
   /// Provider model settings field that selects the wire protocol used for this model in the image or video creation workbench.
   ///
@@ -32004,6 +33012,36 @@ abstract class AppLocalizations {
   /// **'Copy prompt'**
   String get creationCopyPrompt;
 
+  /// Short menu label on an image or generation batch in Creation. Inputs are the original prompt, reference images and compatible settings placed in the current draft for editing before generating again.
+  ///
+  /// In en, this message translates to:
+  /// **'Reuse inputs'**
+  String get creationReuseSettings;
+
+  /// Creation notification after Reuse inputs replaces an unsent prompt or attached images in the target draft. Appears alongside the Undo button.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft inputs replaced'**
+  String get creationReuseDraftReplaced;
+
+  /// Button on the Creation notification after Reuse inputs replaces a nonempty draft. Restores the previous inputs in that same draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get creationReuseUndo;
+
+  /// Creation notification when the user taps Undo after the reused draft was edited, sent, or replaced again. The more recent draft is kept.
+  ///
+  /// In en, this message translates to:
+  /// **'The draft has changed. Undo is no longer available.'**
+  String get creationReuseUndoUnavailable;
+
+  /// Message after reusing an image generation when some original references are missing or have no matching input field on the selected model. The other inputs have already been placed in the draft. {count} is the number of skipped images.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{One reference image could not be added to the draft.} other{{count} reference images could not be added to the draft.}}'**
+  String creationReuseSkippedReferences(int count);
+
   /// Save a creation to a local file or the photo library.
   ///
   /// In en, this message translates to:
@@ -32022,16 +33060,40 @@ abstract class AppLocalizations {
   /// **'Share'**
   String get creationShare;
 
+  /// Caption above the reference image thumbnails in a creation topic.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference images'**
+  String get creationReferenceImagesLabel;
+
+  /// Accessible label for a reference thumbnail whose original was deleted from Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'This reference image was deleted'**
+  String get creationReferenceDeleted;
+
+  /// Shown in chat when the linked artwork has been deleted from Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Image deleted from Creation'**
+  String get creationOriginalDeleted;
+
+  /// Label of the input image used as an edit mask.
+  ///
+  /// In en, this message translates to:
+  /// **'Mask'**
+  String get creationMaskLabel;
+
   /// Action and confirmation title for deleting one generated image or video.
   ///
   /// In en, this message translates to:
   /// **'Delete creation'**
   String get creationDeleteItem;
 
-  /// Confirmation text for deleting one generated image or video.
+  /// Confirmation text for deleting one generated image or video. Explains the effect on linked chat images and creation references.
   ///
   /// In en, this message translates to:
-  /// **'Delete this creation?'**
+  /// **'Delete this creation? Linked images in chats and reference lists will also become unavailable.'**
   String get creationDeleteItemBody;
 
   /// Fallback failure toast for a local creation action, such as saving or deleting a file.
@@ -32099,6 +33161,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Image size'**
   String get creationImageSize;
+
+  /// Image size option in Creation for entering exact output dimensions in pixels.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom size'**
+  String get creationCustomImageSize;
+
+  /// Placeholder in the Creation custom image size field. Both numbers are pixel dimensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Width × height, e.g. 1536×864'**
+  String get creationCustomImageSizeHint;
+
+  /// Validation message under a custom GPT Image size in Creation when its shape or pixel budget is unsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Use multiples of 16, up to 3840 px per side and 8,294,400 pixels total. The ratio must be between 1:3 and 3:1. Still images need at least 655,360 pixels.'**
+  String get creationInvalidImageSize;
+
+  /// Rendering quality option for GPT Image in Creation, above High and below Max.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra high'**
+  String get creationExtraHighQuality;
+
+  /// Highest rendering quality option for GPT Image in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Max'**
+  String get creationMaxQuality;
+
+  /// Percentage slider for JPEG or WebP compression in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Output compression'**
+  String get creationOutputCompression;
+
+  /// Number of animation frames to generate for GIF output in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'GIF frames'**
+  String get creationGifFrameCount;
+
+  /// Delay in milliseconds between frames of an animated GIF in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame duration (ms)'**
+  String get creationGifFrameDuration;
+
+  /// Controls the upstream GPT Image moderation level for generation or editing in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Moderation level'**
+  String get creationImageModeration;
+
+  /// Switch in Creation allowing supported Gemini image models to look up current information with Google Search.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Search'**
+  String get creationGoogleSearch;
+
+  /// Label for selecting the response modalities of a Gemini image model in Creation.
+  ///
+  /// In en, this message translates to:
+  /// **'Response content'**
+  String get creationImageResponse;
+
+  /// Gemini response option in Creation requesting images alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Images only'**
+  String get creationImagesOnly;
+
+  /// Gemini response option in Creation requesting images and accompanying text.
+  ///
+  /// In en, this message translates to:
+  /// **'Images and text'**
+  String get creationImagesAndText;
 
   /// Image rendering quality control in the creation generation options.
   ///
@@ -32610,6 +33750,12 @@ abstract class AppLocalizations {
   /// **'Drop to add reference images'**
   String get creationReferenceDrop;
 
+  /// Drop target on the desktop Create page when adding an image will fill the empty last frame of a video.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop to set the last frame'**
+  String get creationLastFrameDrop;
+
   /// Drag overlay in video mode when dropping a first-frame image.
   ///
   /// In en, this message translates to:
@@ -32778,10 +33924,10 @@ abstract class AppLocalizations {
   /// **'Delete group'**
   String get creationDeleteBatch;
 
-  /// Confirmation before deleting a generation group from this device. The count is the number of stored result files. A failed group can have none.
+  /// Confirmation before deleting a generation group from this device. The count is the number of stored result files. A failed group can have none. Explains the effect on linked chat images and creation references.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =0{Delete this generation record from this device?} one{Delete this group and its file from this device?} other{Delete this group and its {count} files from this device?}}'**
+  /// **'{count, plural, =0{Delete this generation record from this device?} one{Delete this group and its file from this device?} other{Delete this group and its {count} files from this device?}} Linked images in chats and reference lists will also become unavailable.'**
   String creationDeleteBatchBody(int count);
 
   /// Title and action for redacted diagnostics of a failed generation.
@@ -33348,10 +34494,16 @@ abstract class AppLocalizations {
   /// **'Custom count'**
   String get creationCustomCountLabel;
 
-  /// Category shown on a failed Creation job and in its request log. The kind is a stable error category. Use unavailable for a missing model or API endpoint.
+  /// Actionable text below a Creation or chat image failure when the provider returns HTTP 402. The HTTP status and provider details remain in the request log.
   ///
   /// In en, this message translates to:
-  /// **'{kind, select, network{Network connection} rateLimited{Rate limit} server{Provider error} rejected{Request rejected} login{Sign-in required} unavailable{Model or endpoint unavailable} parameters{Invalid parameters} referenceTooLarge{Reference too large} download{Download failed} invalidResponse{Invalid response} other{Generation error}}'**
+  /// **'Check the provider balance and the spending limit for this API key.'**
+  String get creationPaymentHint;
+
+  /// Category on a failed Creation job and in its request log. Use paymentRequired for insufficient funds or a spending cap and unavailable for a missing model or API endpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, network{Network connection} rateLimited{Rate limit} server{Provider error} rejected{Request rejected} login{Sign-in required} unavailable{Model or endpoint unavailable} parameters{Invalid parameters} referenceTooLarge{Reference too large} download{Download failed} paymentRequired{Payment required} invalidResponse{Invalid response} other{Generation error}}'**
   String creationFailureCategory(String kind);
 
   /// Explanation on an interrupted generation card.
@@ -33371,6 +34523,864 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Image created'**
   String get creationChatImageReady;
+
+  /// Placeholder of the search capsule in the sidebar and of the text field on the conversation search page and desktop search panel; the search covers topic titles and message text.
+  ///
+  /// In en, this message translates to:
+  /// **'Search topics and messages'**
+  String get conversationSearchHint;
+
+  /// Text button beside the field on the mobile conversation search page; closes the page and discards the query.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get conversationSearchCancel;
+
+  /// Second option of the scope switch under the conversation search field; searches the topics of every assistant instead of only the current one. The first option shows the current assistant's name.
+  ///
+  /// In en, this message translates to:
+  /// **'All assistants'**
+  String get conversationSearchScopeAll;
+
+  /// Section header above the chips of recently used queries, shown on the conversation search surface before anything is typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent searches'**
+  String get conversationSearchRecentQueries;
+
+  /// Action at the end of the 'Recent searches' header; deletes the remembered recent queries.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get conversationSearchClearRecent;
+
+  /// Section header above the most recently updated topics (conversations), shown on the conversation search surface before anything is typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent topics'**
+  String get conversationSearchRecentTopics;
+
+  /// Section header above search results whose topic (conversation) title matches the query; followed by the number of such topics.
+  ///
+  /// In en, this message translates to:
+  /// **'Topics'**
+  String get conversationSearchTopicsSection;
+
+  /// Section header above search results whose message text matches the query; followed by the number of matching messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get conversationSearchMessagesSection;
+
+  /// Row under the first few title matches in conversation search; reveals the rest. {count} is the total number of topics whose title matches and is always greater than five.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {count} topics'**
+  String conversationSearchShowAllTopics(int count);
+
+  /// Pill under a message search result that groups one topic; expands the other matching messages of that topic. {count} is how many further messages match, at least one.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more match} other{{count} more matches}}'**
+  String conversationSearchMoreMatches(int count);
+
+  /// Pill under an expanded message search result; hides the additional matching messages of that topic again.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse'**
+  String get conversationSearchCollapse;
+
+  /// Note under an expanded topic in conversation search when it has more matching messages than the list shows. {count} is the number left out.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more match is not shown} other{{count} more matches are not shown}}'**
+  String conversationSearchHiddenMatches(int count);
+
+  /// Prefix before a message excerpt in conversation search results when the user wrote the matching message; includes the trailing separator.
+  ///
+  /// In en, this message translates to:
+  /// **'You: '**
+  String get conversationSearchRoleUser;
+
+  /// Prefix before a message excerpt in conversation search results when the assistant (the AI) wrote the matching message; includes the trailing separator.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant: '**
+  String get conversationSearchRoleAssistant;
+
+  /// Title of the progress card in conversation search while the one-time full-text index of existing messages is being built; a percentage is shown beside it.
+  ///
+  /// In en, this message translates to:
+  /// **'Indexing your message history'**
+  String get conversationSearchIndexingTitle;
+
+  /// Body of the indexing progress card in conversation search; reassures that the build is a one-time task, can be left running, and that partial results are already listed.
+  ///
+  /// In en, this message translates to:
+  /// **'This happens once. You can keep typing or leave; messages indexed so far appear below.'**
+  String get conversationSearchIndexingBody;
+
+  /// Title of the empty state in conversation search when neither a topic title nor a message matches. {query} is the text the user typed.
+  ///
+  /// In en, this message translates to:
+  /// **'No results for “{query}”'**
+  String conversationSearchNoResultsTitle(String query);
+
+  /// Explanation under the no-results title when the search was limited to the current assistant. {assistant} is that assistant's name; 'it' refers to the query.
+  ///
+  /// In en, this message translates to:
+  /// **'No topic title or message of {assistant} contains it.'**
+  String conversationSearchNoResultsInAssistant(String assistant);
+
+  /// Explanation under the no-results title when every assistant was searched; 'it' refers to the query.
+  ///
+  /// In en, this message translates to:
+  /// **'No topic title or message contains it.'**
+  String get conversationSearchNoResultsAnywhere;
+
+  /// Button in the no-results state of conversation search; widens the search from the current assistant to every assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Search all assistants'**
+  String get conversationSearchSearchAll;
+
+  /// Note at the end of conversation search results when more messages match than the list holds. {count} is the number of messages listed.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the {count} most recent matching messages. Add words to narrow the search.'**
+  String conversationSearchTruncated(int count);
+
+  /// Footer of the desktop conversation search panel summarising the results. {topics} is the number of topics whose title matches; {messages} is the number of matching messages as text, with a plus sign when the list is cut off, e.g. '2000+'.
+  ///
+  /// In en, this message translates to:
+  /// **'{topics, plural, =1{1 topic} other{{topics} topics}} · {messages} messages'**
+  String conversationSearchSummary(int topics, String messages);
+
+  /// Keyboard hint in the footer of the desktop conversation search panel, shown after the up and down arrow keys: they move the selected result.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get conversationSearchKeySelect;
+
+  /// Keyboard hint in the footer of the desktop conversation search panel, shown after the Enter key: it opens the selected result.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get conversationSearchKeyOpen;
+
+  /// Keyboard hint in the footer of the desktop conversation search panel, shown after the Tab key: it switches between the current assistant and all assistants.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch scope'**
+  String get conversationSearchKeyScope;
+
+  /// Keyboard hint in the footer of the desktop conversation search panel, shown after the Esc key: it closes the panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get conversationSearchKeyClose;
+
+  /// Heading above the update settings in About.
+  ///
+  /// In en, this message translates to:
+  /// **'Software update'**
+  String get appUpdateSection;
+
+  /// About header beneath the app name. The placeholders are the installed version, build number and operating system.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} ({build}) · {system}'**
+  String appUpdateAboutVersion(String version, String build, String system);
+
+  /// Section heading above the remaining links in About.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get appUpdateOther;
+
+  /// About row that contacts the update server when tapped.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get appUpdateCheck;
+
+  /// About status while contacting the update server.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get appUpdateChecking;
+
+  /// About subtitle. The time is a localized date and time or a relative time.
+  ///
+  /// In en, this message translates to:
+  /// **'Last checked {time}'**
+  String appUpdateLastCheck(String time);
+
+  /// About result after checking the installed version.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get appUpdateLatest;
+
+  /// About error when checking the release or its package fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the update server'**
+  String get appUpdateCheckFailed;
+
+  /// About result with the new version number.
+  ///
+  /// In en, this message translates to:
+  /// **'{version} available'**
+  String appUpdateAvailable(String version);
+
+  /// About switch controlling the update check at startup.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically check for updates'**
+  String get appUpdateAuto;
+
+  /// About subtitle describing the automatic check.
+  ///
+  /// In en, this message translates to:
+  /// **'Check once at startup and show new versions in the sidebar'**
+  String get appUpdateAutoHint;
+
+  /// Sidebar card announcing the available version number.
+  ///
+  /// In en, this message translates to:
+  /// **'New version {version}'**
+  String appUpdateNew(String version);
+
+  /// Sidebar card subtitle with the currently installed version number.
+  ///
+  /// In en, this message translates to:
+  /// **'Current {version}'**
+  String appUpdateCurrent(String version);
+
+  /// Button that opens update details.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get appUpdateView;
+
+  /// Sidebar card button opening the new release details.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get appUpdateUpdate;
+
+  /// iOS update card subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update in the App Store'**
+  String get appUpdateStoreHint;
+
+  /// Update card subtitle when the user can download an installer from the official Kelivo website.
+  ///
+  /// In en, this message translates to:
+  /// **'Update from the Kelivo website'**
+  String get appUpdateReleaseHint;
+
+  /// Sidebar title with the version currently being downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {version}'**
+  String appUpdateDownloading(String version);
+
+  /// Update details progress label.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading'**
+  String get appUpdateProgress;
+
+  /// Download progress estimate. The placeholder is the remaining seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'About {seconds}s left'**
+  String appUpdateRemaining(int seconds);
+
+  /// Sidebar title when the complete package is on this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Update ready'**
+  String get appUpdateReady;
+
+  /// Desktop update card subtitle with the downloaded version number.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart to update to {version}'**
+  String appUpdateRestartHint(String version);
+
+  /// Android update card subtitle with the downloaded version number.
+  ///
+  /// In en, this message translates to:
+  /// **'Install to update to {version}'**
+  String appUpdateInstallHint(String version);
+
+  /// Compact desktop card action to install and restart.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart'**
+  String get appUpdateRestart;
+
+  /// Android update action that opens the system installer.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get appUpdateInstall;
+
+  /// Sidebar title with the version of a downloaded package requiring manual installation.
+  ///
+  /// In en, this message translates to:
+  /// **'{version} downloaded'**
+  String appUpdateManualTitle(String version);
+
+  /// Sidebar subtitle when the package cannot be installed automatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual installation required'**
+  String get appUpdateManualHint;
+
+  /// Title for an interrupted update download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download interrupted'**
+  String get appUpdateInterrupted;
+
+  /// Sidebar status with the retained partial file size including units.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} downloaded · Can resume'**
+  String appUpdatePartial(String size);
+
+  /// Compact sidebar button to resume a partial download.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get appUpdateResume;
+
+  /// Action to stop the current update download.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel download'**
+  String get appUpdateCancelDownload;
+
+  /// Suppress this release in automatic checks.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this version'**
+  String get appUpdateSkip;
+
+  /// Dismiss update details without changing the update.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get appUpdateLater;
+
+  /// Primary desktop update download action.
+  ///
+  /// In en, this message translates to:
+  /// **'Download update'**
+  String get appUpdateDownload;
+
+  /// Android button to start the download before installation.
+  ///
+  /// In en, this message translates to:
+  /// **'Download and install'**
+  String get appUpdateDownloadInstall;
+
+  /// iOS primary button to open the store listing.
+  ///
+  /// In en, this message translates to:
+  /// **'Update in the App Store'**
+  String get appUpdateStore;
+
+  /// Dismiss update details while downloading continues.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue in background'**
+  String get appUpdateBackground;
+
+  /// Status above or beside the install button.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get appUpdateDownloaded;
+
+  /// Desktop primary button to install the downloaded package.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart and update'**
+  String get appUpdateRestartInstall;
+
+  /// Download error detail. The size includes the unit.
+  ///
+  /// In en, this message translates to:
+  /// **'Download stopped. The {size} already downloaded will be kept so you can resume.'**
+  String appUpdateInterruptedHint(String size);
+
+  /// Primary action to continue an interrupted download.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume download'**
+  String get appUpdateResumeDownload;
+
+  /// Update details button that opens the official Kelivo downloads page for a manual download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download from the Kelivo website'**
+  String get appUpdateReleaseLink;
+
+  /// Heading explaining that a downloaded package needs manual installation.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic installation unavailable'**
+  String get appUpdateManual;
+
+  /// Instructions when the current Mac app cannot be replaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the downloaded disk image and drag Kelivo into Applications.'**
+  String get appUpdateManualMac;
+
+  /// Manual installation instructions for desktop packages.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the downloaded package to finish installing this update.'**
+  String get appUpdateManualDesktop;
+
+  /// Opens a downloaded package with the operating system.
+  ///
+  /// In en, this message translates to:
+  /// **'Open package'**
+  String get appUpdateOpenPackage;
+
+  /// Status while preparing or handing off the named version for installation.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing {version}'**
+  String appUpdateInstalling(String version);
+
+  /// Desktop status while handing off installation.
+  ///
+  /// In en, this message translates to:
+  /// **'Kelivo will reopen automatically'**
+  String get appUpdateReopen;
+
+  /// Android ready state explaining the system handoff.
+  ///
+  /// In en, this message translates to:
+  /// **'If asked, choose Package installer. Kelivo will close during installation. Once installed, tap Open to return to your chat.'**
+  String get appUpdateAndroidHint;
+
+  /// Android permission explanation title before opening system settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Kelivo to install updates'**
+  String get appUpdatePermission;
+
+  /// Explanation of the Android per-app installation permission.
+  ///
+  /// In en, this message translates to:
+  /// **'Android requires the “Install unknown apps” permission for Kelivo to install its own updates.'**
+  String get appUpdatePermissionHint;
+
+  /// Open the Android permission screen for Kelivo.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get appUpdatePermissionOpen;
+
+  /// Dismiss the Android permission explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get appUpdatePermissionLater;
+
+  /// Desktop restart confirmation. Count is the number of active replies.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One reply is being generated} other{{count} replies are being generated}}'**
+  String appUpdateBusy(int count);
+
+  /// Desktop confirmation explaining what happens to active replies.
+  ///
+  /// In en, this message translates to:
+  /// **'Restarting now will interrupt the replies. Kelivo can wait until they finish, then restart and update.'**
+  String get appUpdateBusyHint;
+
+  /// Restart immediately despite active replies.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart anyway'**
+  String get appUpdateRestartNow;
+
+  /// Defer the update restart until ongoing replies finish.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart after replies finish'**
+  String get appUpdateWait;
+
+  /// Ready card status when a restart is scheduled after active replies.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for replies to finish'**
+  String get appUpdateWaiting;
+
+  /// One-time notification after the new version starts.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated to {version}'**
+  String appUpdateInstalled(String version);
+
+  /// Notification action opening notes for the installed version.
+  ///
+  /// In en, this message translates to:
+  /// **'See what changed'**
+  String get appUpdateWhatsNew;
+
+  /// Heading above release notes for the newly installed version.
+  ///
+  /// In en, this message translates to:
+  /// **'What’s new in Kelivo {version}'**
+  String appUpdateNotes(String version);
+
+  /// Post-update notes link to the release on GitHub.
+  ///
+  /// In en, this message translates to:
+  /// **'See full release on GitHub'**
+  String get appUpdateAllNotes;
+
+  /// Close notes after a successful update.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get appUpdateDone;
+
+  /// Update detail header. Date is localized.
+  ///
+  /// In en, this message translates to:
+  /// **'Released {date}'**
+  String appUpdateDate(String date);
+
+  /// Update detail feedback when handing off to another app fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the installer or link. Please try again.'**
+  String get appUpdateOpenFailed;
+
+  /// Sidebar and detail error title when the downloaded desktop package is damaged or contains the wrong app or version.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid update package'**
+  String get appUpdateInvalidPackage;
+
+  /// Update detail and sidebar explanation for a rejected desktop package.
+  ///
+  /// In en, this message translates to:
+  /// **'This package could not be used for this update. Download a fresh copy to try again.'**
+  String get appUpdateInvalidHint;
+
+  /// Update card and detail action that discards rejected bytes and downloads a fresh package.
+  ///
+  /// In en, this message translates to:
+  /// **'Download again'**
+  String get appUpdateDownloadAgain;
+
+  /// Manual Linux installation instructions for a downloaded AppImage that cannot replace the currently installed file.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the folder and move the new AppImage to a writable location where you keep Kelivo. Launch it from there.'**
+  String get appUpdateManualLinux;
+
+  /// Linux update detail button that opens the directory containing the downloaded AppImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Open folder'**
+  String get appUpdateOpenFolder;
+
+  /// Update card and detail title when macOS cannot mount the downloaded DMG.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the disk image'**
+  String get appUpdateCannotRead;
+
+  /// Update detail and sidebar explanation after a macOS disk image mount failure. The error may be temporary.
+  ///
+  /// In en, this message translates to:
+  /// **'The download is still available. Retry installation or download a fresh copy.'**
+  String get appUpdateCannotReadHint;
+
+  /// Title of the mobile display settings subpage for configuring the token label on assistant replies.
+  ///
+  /// In en, this message translates to:
+  /// **'Token usage display'**
+  String get tokenUsageDisplayTitle;
+
+  /// Accessible name of the assistant reply footer button that opens its token usage breakdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Token usage details'**
+  String get tokenUsageDetails;
+
+  /// Heading of the token usage panel showing the total tokens for the selected request scope.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get tokenUsageTotal;
+
+  /// Option in token display settings to show the total number of tokens in the reply footer.
+  ///
+  /// In en, this message translates to:
+  /// **'Total tokens'**
+  String get tokenUsageTotalItem;
+
+  /// Option to show the input and output token counts side by side in the reply footer.
+  ///
+  /// In en, this message translates to:
+  /// **'Input and output'**
+  String get tokenUsageInputOutput;
+
+  /// Option in token display settings for the percentage of input tokens read from cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit rate'**
+  String get tokenUsageCacheRate;
+
+  /// Short token footer item. The formatted percent of input tokens read from cache includes the percent sign.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache {percent}'**
+  String tokenUsageCachePercent(String percent);
+
+  /// Label for generated output tokens per second, shown in the reply usage panel and footer settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get tokenUsageSpeed;
+
+  /// Number of model requests for one assistant reply, shown in its usage panel and footer options.
+  ///
+  /// In en, this message translates to:
+  /// **'Request count'**
+  String get tokenUsageRequests;
+
+  /// Input breakdown row for tokens neither read from nor written to cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncached'**
+  String get tokenUsageUncached;
+
+  /// Output breakdown row for tokens spent on model reasoning.
+  ///
+  /// In en, this message translates to:
+  /// **'Reasoning'**
+  String get tokenUsageThinking;
+
+  /// Output breakdown row for response tokens other than reasoning tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer'**
+  String get tokenUsageAnswer;
+
+  /// Latency row in the reply usage panel for the first observed response activity.
+  ///
+  /// In en, this message translates to:
+  /// **'First response'**
+  String get tokenUsageFirstResponse;
+
+  /// Latency row in the reply usage panel for the first non-empty output.
+  ///
+  /// In en, this message translates to:
+  /// **'First output'**
+  String get tokenUsageFirstOutput;
+
+  /// Segment in the reply usage panel selecting the final model request in that reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Last request'**
+  String get tokenUsageLastRequest;
+
+  /// Segment in the reply usage panel selecting the sum of all requests in one reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole turn'**
+  String get tokenUsageWholeTurn;
+
+  /// Secondary line in reply usage. The percent (including its sign) uses the final request, and window is the compact formatted context limit.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent} of context window · {window}'**
+  String tokenUsageContext(String percent, String window);
+
+  /// Note below the reply cost. The amount is the formatted net saving compared to uncached input at the same price.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache savings {amount}'**
+  String tokenUsageCacheSavings(String amount);
+
+  /// Label for the placement of the token usage button relative to the message action buttons.
+  ///
+  /// In en, this message translates to:
+  /// **'Position'**
+  String get tokenUsagePosition;
+
+  /// Token label placement at the bottom right of the assistant reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom right'**
+  String get tokenUsageCorner;
+
+  /// Token label placement on a separate line below the message action buttons.
+  ///
+  /// In en, this message translates to:
+  /// **'Below actions'**
+  String get tokenUsageBelow;
+
+  /// Explanation under the bottom-right placement control in mobile token display settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Shares a line with the actions. If space is tight, it wraps and stays right-aligned.'**
+  String get tokenUsageCornerHint;
+
+  /// Explanation under the below-actions placement control in mobile token display settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Always on its own line, aligned with the start of the message.'**
+  String get tokenUsageBelowHint;
+
+  /// Mobile section heading above the checkboxes for visible reply footer items.
+  ///
+  /// In en, this message translates to:
+  /// **'Show below messages. Tap the label for other details.'**
+  String get tokenUsageInlineMobile;
+
+  /// Desktop display settings label for the row of chips choosing reply footer items.
+  ///
+  /// In en, this message translates to:
+  /// **'Show below messages'**
+  String get tokenUsageInlineDesktop;
+
+  /// Help under the desktop reply footer item selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Hover over the label for other details.'**
+  String get tokenUsageHoverHint;
+
+  /// Note below the list of mobile footer options explaining when the request count is available.
+  ///
+  /// In en, this message translates to:
+  /// **'Request count appears only for replies with multiple requests.'**
+  String get tokenUsageRequestsHint;
+
+  /// Mobile token display settings section for the scope of multi-request replies.
+  ///
+  /// In en, this message translates to:
+  /// **'Replies with multiple requests'**
+  String get tokenUsageMultiRequest;
+
+  /// Mobile switch in the multiple-request section that selects the default scope for reply usage.
+  ///
+  /// In en, this message translates to:
+  /// **'Show whole-turn totals'**
+  String get tokenUsageShowWholeTurn;
+
+  /// Short example assistant response in the mobile token footer settings preview.
+  ///
+  /// In en, this message translates to:
+  /// **'The server can then detect duplicates.'**
+  String get tokenUsagePreviewMobile;
+
+  /// Example assistant response above the desktop token footer settings preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Move it outside the loop so all three retries share the same key and the server can detect duplicates.'**
+  String get tokenUsagePreviewDesktop;
+
+  /// Section title in the image and video model editor for the cost of generating media.
+  ///
+  /// In en, this message translates to:
+  /// **'Generation pricing'**
+  String get mediaPricingTitle;
+
+  /// Automatic option in the media pricing unit menu. Uses the current models.dev reference price for this provider and model.
+  ///
+  /// In en, this message translates to:
+  /// **'Catalog reference price'**
+  String get mediaPricingCatalog;
+
+  /// Label for the billing unit selector in the media model editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing unit'**
+  String get mediaPricingUnit;
+
+  /// Amount paid per selected billing unit in the image or video model editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Unit price'**
+  String get mediaPricingRate;
+
+  /// Media billing unit. One successful upstream generation request, including one that returns multiple outputs.
+  ///
+  /// In en, this message translates to:
+  /// **'Per request'**
+  String get mediaPricingRequest;
+
+  /// Image model billing unit, charged for each generated image.
+  ///
+  /// In en, this message translates to:
+  /// **'Per image'**
+  String get mediaPricingImage;
+
+  /// Video model billing unit, charged for each generated video.
+  ///
+  /// In en, this message translates to:
+  /// **'Per video'**
+  String get mediaPricingVideo;
+
+  /// Video pricing unit for a second of generated video duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Per second of video'**
+  String get mediaPricingSecond;
+
+  /// Image pricing unit for one million generated output pixels.
+  ///
+  /// In en, this message translates to:
+  /// **'Per megapixel'**
+  String get mediaPricingMegapixel;
+
+  /// Media pricing unit for one million tokens. The image or video editor accepts separate input and output token rates.
+  ///
+  /// In en, this message translates to:
+  /// **'Per 1M tokens'**
+  String get mediaPricingTokens;
+
+  /// Button in the media model pricing form that updates the models.dev catalog online.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh reference price'**
+  String get mediaPricingRefresh;
+
+  /// Number of generated videos in usage statistics. The count is the actual number of outputs.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 video} other{{count} videos}}'**
+  String statsMediaVideoCount(int count);
+
+  /// Generated video playback duration in usage statistics. The seconds placeholder is a formatted number.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s of video'**
+  String statsMediaSeconds(String seconds);
+
+  /// Usage statistics notice when requests from count models have no known price, including media requests with no tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 model has unpriced requests} other{{count} models have unpriced requests}}'**
+  String statsMediaUnpriced(int count);
 }
 
 class _AppLocalizationsDelegate

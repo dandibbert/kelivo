@@ -35,7 +35,27 @@ class ProviderBalanceValueParser {
       return _formatValue(left - right);
     }
 
-    return _formatValue(_readPath(json, expr));
+    try {
+      return _formatValue(_readPath(json, expr));
+    } on ProviderBalanceException {
+      // Give literal JSON keys containing "/" precedence over division.
+      final slash = expr.lastIndexOf('/');
+      if (slash < 0) rethrow;
+      final divisor = double.tryParse(expr.substring(slash + 1));
+      if (divisor == null) rethrow;
+      if (!divisor.isFinite || divisor <= 0) {
+        throw const ProviderBalanceException(
+          'Balance divisor must be a finite number greater than zero',
+        );
+      }
+      final balance = _readNumber(json, expr.substring(0, slash)) / divisor;
+      if (!balance.isFinite) {
+        throw const ProviderBalanceException(
+          'Balance division is out of range',
+        );
+      }
+      return _formatValue(balance);
+    }
   }
 
   static num _readNumber(dynamic json, String path) {
@@ -159,7 +179,7 @@ class ProviderBalanceService {
     final client = providerHttpClient(
       config,
       cancelToken: cancelToken,
-      logRequests: false,
+      logMode: config.isFal ? HttpLogMode.media : HttpLogMode.disabled,
     );
     try {
       final apiKey = _effectiveApiKey(config);

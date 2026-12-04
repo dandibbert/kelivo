@@ -68,6 +68,10 @@ void main() {
     final desktop = ids(TargetPlatform.macOS);
     for (final platform in TargetPlatform.values) {
       expect(
+        ids(platform).contains('desktopShowWindowPinButton'),
+        platform == TargetPlatform.windows || platform == TargetPlatform.macOS,
+      );
+      expect(
         ids(
           platform,
         ).contains('displaySettingsPageIosNativeSelectionMenuTitle'),
@@ -77,6 +81,10 @@ void main() {
         ids(platform).contains('linuxHideTitleBarTitle'),
         platform == TargetPlatform.linux,
         reason: 'The title bar setting is Linux-only.',
+      );
+      expect(
+        ids(platform).contains('macosDockIconFollowsAppearance'),
+        platform == TargetPlatform.macOS,
       );
     }
     expect(ios, contains('scheduledTasks'));
@@ -201,6 +209,21 @@ void main() {
         expect(
           result.targetLabel,
           en.displaySettingsPageUseLegacyCodeBlockStyleTitle,
+        );
+      }
+    }
+  });
+
+  test('legacy collapsible block style routes to rendering settings', () {
+    for (final platform in TargetPlatform.values) {
+      final candidate = SettingsSearchIndex(en, platform: platform);
+      for (final query in ['collapsible block', '折叠栏', '摺疊欄']) {
+        final result = candidate.search(query).first;
+        expect(result.id, 'displaySettingsPageUseLegacyDetailsBlockStyleTitle');
+        expect(result.destination, SettingsSearchDestination.rendering);
+        expect(
+          result.targetLabel,
+          en.displaySettingsPageUseLegacyDetailsBlockStyleTitle,
         );
       }
     }

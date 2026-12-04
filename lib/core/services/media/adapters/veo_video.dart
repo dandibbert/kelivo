@@ -28,7 +28,6 @@ class VeoVideoAdapter implements MediaAdapter {
         '1080p',
         if (provider.vertexAI == true && name == 'veo-3.1-generate-001') '4k',
       ],
-      maxReferences: supportsLast ? 2 : 1,
       supportsNegativePrompt: true,
       supportsSeed: true,
       frameRoles: [
@@ -93,6 +92,7 @@ class VeoVideoAdapter implements MediaAdapter {
           ? context.jsonRequest(
               'POST',
               context.endpoint('$resource:fetchPredictOperation', base: base),
+              submission: false,
               headers: headers,
               body: {'operationName': operation},
             )
@@ -114,10 +114,14 @@ class VeoVideoAdapter implements MediaAdapter {
         final bytes = video?['bytesBase64Encoded'];
         final url = route.resultUri(video?['gcsUri'] ?? video?['uri']);
         if (bytes is! String && url == null) {
-          if ((response?['raiMediaFilteredCount'] as num? ?? 0) > 0) {
-            throw const MediaFailure(
-              MediaFailureKind.rejected,
+          final count =
+              generated?['raiMediaFilteredCount'] ??
+              response?['raiMediaFilteredCount'];
+          if (count is num && count > 0) {
+            throw filteredMediaFailure(
               'Content filtered',
+              generated?['raiMediaFilteredReasons'] ??
+                  response?['raiMediaFilteredReasons'],
             );
           }
           throw const MediaFailure(

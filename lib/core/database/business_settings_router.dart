@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../models/assistant.dart';
+import '../models/backup_encryption_algorithm.dart';
 import '../models/provider_balance_refresh_interval.dart';
 import '../models/world_book_grouping.dart';
 import 'business_data.dart';
@@ -25,6 +26,7 @@ final class BusinessKeyRegistry {
   static const modelListMetadataCacheKey = 'model_list_metadata_v1';
   static const mobileSidebarStyleKey = 'mobile_sidebar_style_v1';
   static const mobileSidebarBlockOrderKey = 'mobile_sidebar_block_order_v1';
+  static const mobileSidebarCenterSearchKey = 'mobile_sidebar_center_search_v1';
   static const mobileSidebarEntriesKey = 'mobile_sidebar_entries_v1';
   static const mobileSidebarShowCustomizeKey =
       'mobile_sidebar_show_customize_in_more_v1';
@@ -37,6 +39,13 @@ final class BusinessKeyRegistry {
   static const creationTopicViewKey = 'creation_topic_view_v1';
   static const creationWaitGameKey = 'creation_wait_game_v1';
 
+  static const conversationSearchRecentKey = 'conversation_search_recent_v1';
+  static const desktopShowWindowPinButtonKey =
+      'desktop_show_window_pin_button_v1';
+  // The macOS AppDelegate reads this device preference at launch.
+  static const macosDockIconFollowsAppearanceKey =
+      'macos_dock_icon_follows_appearance_v1';
+
   static const localOnlyKeys = <String>{
     'window_width_v1',
     'window_height_v1',
@@ -46,6 +55,8 @@ final class BusinessKeyRegistry {
     'window_physical_pos_y_v1',
     'window_maximized_v1',
     'linux_hide_title_bar_v1',
+    macosDockIconFollowsAppearanceKey,
+    desktopShowWindowPinButtonKey,
     'desktop_autostart_hidden_v1',
     'desktop_hotkeys_commands_v1',
     'desktop_hotkeys_enabled_v1',
@@ -69,8 +80,10 @@ final class BusinessKeyRegistry {
   };
 
   static const preferenceKeys = <String>{
+    conversationSearchRecentKey,
     mobileSidebarStyleKey,
     mobileSidebarBlockOrderKey,
+    mobileSidebarCenterSearchKey,
     mobileSidebarEntriesKey,
     mobileSidebarShowCustomizeKey,
     mobileSidebarHideSingleAssistantKey,
@@ -119,6 +132,7 @@ final class BusinessKeyRegistry {
     'webdav_config_v1',
     's3_config_v1',
     'backup_encryption_enabled_v1',
+    BackupEncryptionAlgorithm.preferenceKey,
     'backup_auto_enabled_v1',
     'backup_auto_destination_v1',
     'backup_auto_last_destination_v1',
@@ -159,6 +173,7 @@ final class BusinessKeyRegistry {
     'translate_prompt_v1',
     'translate_target_lang_v1',
     'translate_visible_language_codes_v1',
+    'translate_custom_languages_v1',
     'ocr_model_v1',
     'ocr_prompt_v1',
     'ocr_enabled_v1',
@@ -657,6 +672,7 @@ final class BusinessSettingsRouter {
             'balanceMethod',
             'balanceBody',
             'claudePromptCachingTtl',
+            'topUpCurrency',
           },
           booleans: const {
             'enabled',
@@ -670,6 +686,7 @@ final class BusinessSettingsRouter {
             'balanceRefreshOnReply',
             'claudePromptCachingEnabled',
           },
+          numbers: const {'priceRate', 'topUpRate'},
           lists: const {'models', 'apiKeys', 'customHeaders', 'customBody'},
           objectLists: const {'balanceHeaders'},
           maps: const {

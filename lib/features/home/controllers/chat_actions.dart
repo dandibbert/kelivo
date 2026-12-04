@@ -1,3 +1,4 @@
+import '../../../core/models/usage_event.dart';
 import '../services/composer_document_route.dart';
 import '../../../core/services/chat/document_text_extractor.dart';
 import '../../../core/models/carried_original.dart';
@@ -40,6 +41,7 @@ import '../../../core/services/api/providers/openai/responses_history.dart';
 import '../../../core/services/api/providers/claude/claude_history.dart';
 import '../../../core/services/api/reasoning/reasoning_selection.dart';
 import '../../../core/services/api/retry_policy.dart';
+import '../../../core/services/api/stream/stream_image_files.dart';
 import '../../../core/services/api/stream/stream_chunk.dart';
 import '../../../core/services/api/stream/stream_chunk_handler.dart';
 import '../../../core/services/api/tool_call_cancellation.dart';
@@ -604,15 +606,19 @@ class ChatActions {
     final base = _messageWithCurrentReasoning(
       index < 0 ? state.ctx.assistantMessage : _messages[index],
     );
+    final totalUsage = state.totalUsage;
+    final finishUsage = state.usage;
     return base.copyWith(
       parts: _assistantPartsForState(state),
       totalTokens: state.totalTokens,
-      promptTokens: state.totalUsage?.promptTokens,
-      completionTokens: state.totalUsage?.completionTokens,
-      cachedTokens: state.totalUsage?.cachedTokens,
-      reasoningTokens: state.totalUsage?.reasoningTokens,
-      cacheWriteTokens: state.totalUsage?.cacheWriteTokens,
-      finishUsage: state.usage,
+      promptTokens: totalUsage?.promptTokens,
+      completionTokens: totalUsage?.completionTokens,
+      cachedTokens: totalUsage?.cachedTokens,
+      reasoningTokens: totalUsage?.reasoningTokens,
+      cacheWriteTokens: totalUsage?.cacheWriteTokens,
+      finishUsage: finishUsage,
+      clearFinishUsage: state.requestDispatched && finishUsage == null,
+      requestCount: state.requestCount,
       durationMs: state.durationMs,
       firstResponseMs: state.firstResponseMs,
       firstTokenMs: state.firstTokenMs,
@@ -1123,7 +1129,8 @@ class ChatActions {
       final mime = semi < 0 ? header : header.substring(0, semi);
       final saved = await AppDirectories.saveBase64Image(
         mime.isEmpty ? 'image/png' : mime,
-        part.uri.substring(comma + 1),
+        part.uri,
+        start: comma + 1,
       );
       if (saved == null || saved.isEmpty) {
         out.add(part);
@@ -2387,7 +2394,6 @@ class ChatActions {
         .whereType<String>()
         .toSet();
     final spec = ModelSpecResolver.instance.spec(ctx.config, ctx.modelId);
-    final window = preferences.planningWindow ?? spec.contextWindow;
     final kind = ProviderConfig.classify(
       ctx.providerKey,
       explicitType: ctx.config.providerType,
@@ -2416,8 +2422,8 @@ class ChatActions {
         final projected =
             await ctx.imageContext?.project(body, excludedOwners: excluded) ??
             body;
-        return (estimateRequestInput(projected, kind) * history.calibration)
-            .ceil();
+        final tokens = await estimateRequestInputAsync(projected, kind);
+        return (tokens * history.calibration).ceil();
       } catch (_) {
         return null;
       }
@@ -2458,6 +2464,24 @@ class ChatActions {
         // ownership to compact or safely project back into this request.
         final input = body['input'];
         if (input != null && input is! List) return null;
+        final initial = await chatService.compressionConfig(
+          id,
+          liveSettings.compressionDefaults,
+        );
+        if (cancelled() ||
+            nativeAttempted ||
+            initial.mode == AutoCompressionMode.off) {
+          return null;
+        }
+        var before = await estimate(body);
+        if (cancelled()) return null;
+        final opaque = (input as List? ?? const []).whereType<Map>().any(
+          (item) => item[nativeCompactionWireKey] == true,
+        );
+        final nativeEstimate = opaque
+            ? await _nativeUsage[id]?.estimate(body, nativeScope)
+            : null;
+        // Policy can change while a long transcript is being counted.
         final current = await chatService.compressionConfig(
           id,
           liveSettings.compressionDefaults,
@@ -2465,7 +2489,8 @@ class ChatActions {
         allowed =
             current.mode == AutoCompressionMode.auto &&
             current.nativeEnabled == preferences.nativeEnabled;
-        if (current.mode == AutoCompressionMode.off ||
+        if (cancelled() ||
+            current.mode == AutoCompressionMode.off ||
             current.nativeEnabled != preferences.nativeEnabled ||
             (current.nativeEnabled &&
                 current.mode == AutoCompressionMode.auto &&
@@ -2473,19 +2498,15 @@ class ChatActions {
             nativeAttempted) {
           return null;
         }
-        var before = await estimate(body);
         history.lastEstimatedTokens = ((before ?? 0) / history.calibration)
             .ceil();
         final output = normalizedRequestOutputReserve(body, spec.maxOutput);
+        final window = current.planningWindow ?? spec.contextWindow;
         final budget = window == null
             ? null
             : CompressionInputBudget(window: window, output: output);
-        final opaque = (input as List? ?? const []).whereType<Map>().any(
-          (item) => item[nativeCompactionWireKey] == true,
-        );
         if (opaque) {
           final measured = contextUsage?.snapshot(id);
-          final nativeEstimate = _nativeUsage[id]?.estimate(body, nativeScope);
           // A pre-compaction/stale estimate must not immediately trigger text
           // compression and replace the native result the user just created.
           if (!overflow &&
@@ -2501,7 +2522,7 @@ class ChatActions {
         if (!overflow &&
             (before == null ||
                 budget == null ||
-                !budget.shouldTrigger(before, preferences))) {
+                !budget.shouldTrigger(before, current))) {
           return null;
         }
         if (current.mode == AutoCompressionMode.notify) {
@@ -2907,8 +2928,14 @@ class ChatActions {
         historyContext?.dispose();
         return;
       }
-      final stream = ChatApiService.sendMessageStream(
+      final providerStream = ChatApiService.sendMessageStream(
         historyContext: historyContext,
+        attribution: UsageAttribution(
+          ctx.scheduled ? UsagePurpose.scheduled : UsagePurpose.chat,
+          conversationId: conversationId,
+          assistantId: assistant?.id,
+          messageId: state.messageId,
+        ),
         imageContext: ctx.imageContext,
         config: ctx.config,
         modelId: ctx.modelId,
@@ -2933,13 +2960,37 @@ class ChatActions {
         conversationId: conversationId,
         ocrActive: ctx.ocrActive,
         parseMarkdownImageLinks: ctx.settings.sendMarkdownImageLinksAsImages,
-        onRequestDispatched: () => state.requestDispatched = true,
+        onRequestDispatched: () {
+          state.recordRequestDispatch();
+          _scheduleStreamingCheckpoint(state);
+        },
+      );
+
+      final stream = materializeChatImages(
+        providerStream,
+        onStored: (image, uri) async {
+          // Progress frames can be replaced before the next checkpoint. Let the
+          // existing attachment GC reclaim only frames no conversation retains.
+          try {
+            await chatService.chatRepositoryOrNull?.registerAsset(
+              id: 'asset_${image.hash}',
+              contentHash: image.hash,
+              path: uri,
+              byteSize: image.size,
+            );
+          } catch (error) {
+            // The published image is usable. Its normal message attachment
+            // synchronization can retry registration after the checkpoint.
+            debugPrint('Could not register streamed image: $error');
+          }
+        },
       );
 
       if (!ctx.streamOutput) {
         // HTTP JSON responses still emit tool rounds. Consume them as they
         // arrive so a paused tool has a durable transcript before it resumes.
         await for (final chunk in stream) {
+          state.recordStreamArrival(chunk);
           await _handleStreamChunk(chunk, state);
           if (state.stopRequested) return;
         }
@@ -2989,7 +3040,7 @@ class ChatActions {
     if (chunk is Usage) {
       _historyContexts[state.messageId]?.recordUsage(chunk.usage);
     }
-    state.partsHandler.handle(chunk);
+    if (chunk is! Usage) state.handleChunk(chunk);
     switch (chunk) {
       case RetryPending() || RetryAttemptStart():
         break;
@@ -3038,7 +3089,6 @@ class ChatActions {
         await _handleToolResultsChunk(chunk, state);
         _scheduleStreamingCheckpoint(state);
       case Usage():
-        _applyUsage(state);
         _scheduleStreamingCheckpoint(state);
       case ProviderArtifact():
         await _persistProviderArtifact(state, chunk);
@@ -3077,11 +3127,6 @@ class ChatActions {
       _ => artifact.payload,
     },
   );
-
-  void _applyUsage(stream_ctrl.StreamingState state) {
-    state.usage = state.partsHandler.usage;
-    state.totalTokens = state.totalUsage?.totalTokens ?? 0;
-  }
 
   /// Handle reasoning chunk from stream.
   Future<void> _handleReasoningChunk(
@@ -3158,8 +3203,6 @@ class ChatActions {
 
     final messageId = state.messageId;
     final conversationId = state.conversationId;
-
-    _recordContent(state, chunkContent);
 
     // End reasoning when content starts
     if (state.ctx.streamOutput && chunkContent.isNotEmpty) {
@@ -3606,15 +3649,25 @@ class ChatActions {
   // Flush Progress (for switching conversations)
   // ============================================================================
 
+  void saveProgressOnNavigation(Conversation? conversation) {
+    if (conversation == null) return;
+    final active = _activeAssistantMessages[conversation.id];
+    // The live writer checkpoints every delta and survives navigation.
+    // An extra write here could hold up reads for the user's next switch.
+    if (active != null && _checkpointWriters.containsKey(active.id)) return;
+    flushConversationProgress(conversation).ignore();
+  }
+
   /// Persist latest in-flight assistant message content and reasoning.
   Future<void> flushConversationProgress(Conversation? conversation) async {
     final cid = conversation?.id;
-    if (cid == null || isStopping(cid) || _messages.isEmpty) return;
+    final window = _messages;
+    if (cid == null || isStopping(cid) || window.isEmpty) return;
 
     // Find the latest streaming assistant message in the current conversation
     ChatMessage? streaming;
-    for (var i = _messages.length - 1; i >= 0; i--) {
-      final m = _messages[i];
+    for (var i = window.length - 1; i >= 0; i--) {
+      final m = window[i];
       if (m.role == 'assistant' && m.isStreaming && m.conversationId == cid) {
         streaming = m;
         break;
@@ -3657,13 +3710,14 @@ class ChatActions {
       writer.add(() => _createStreamingCheckpoint(snapshot));
       await writer.barrier();
     }
-    // Ensure any inline data URLs get converted even if the user navigates away mid-stream
-    onScheduleImageSanitize?.call(streaming.id, latestContent, immediate: true);
-  }
-
-  void _recordContent(stream_ctrl.StreamingState state, String chunkContent) {
-    if (chunkContent.isNotEmpty) {
-      state.appendContent(chunkContent);
+    // A background navigation save can finish after this window is gone.
+    // Restoring the window and finalizing the reply both sanitize inline images.
+    if (contextProvider.mounted && identical(_messages, window)) {
+      onScheduleImageSanitize?.call(
+        streaming.id,
+        latestContent,
+        immediate: true,
+      );
     }
   }
 }

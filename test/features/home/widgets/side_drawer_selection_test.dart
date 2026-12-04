@@ -161,8 +161,6 @@ void main() {
     Size viewport = const Size(1200, 900),
     bool desktopTopicsOnly = true,
     bool desktopAssistantsOnly = false,
-    bool globalSearchMode = false,
-    String globalSearchQuery = '',
     Locale locale = const Locale('en'),
     ValueNotifier<Locale>? localeListenable,
     bool showChatListDate = false,
@@ -192,8 +190,6 @@ void main() {
             embedded: embedded,
             desktopTopicsOnly: desktopTopicsOnly,
             desktopAssistantsOnly: desktopAssistantsOnly,
-            globalSearchMode: globalSearchMode,
-            globalSearchQuery: globalSearchQuery,
             showBottomBar: showBottomBar,
             onSelectConversation: onSelectConversation,
           ),
@@ -256,13 +252,10 @@ void main() {
     await tester.tap(find.text(name).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 70));
-    final scroller = find.byKey(const ValueKey('assistants-inline'));
-    final animation = find
-        .ancestor(of: scroller, matching: find.byType(AnimatedSize))
-        .first;
-    final midway = tester.getRect(animation);
+    final list = find.byKey(const ValueKey('assistants-inline'));
+    final midway = tester.getRect(list);
     await tester.pumpAndSettle();
-    final expanded = tester.getRect(animation);
+    final expanded = tester.getRect(list);
     expect(midway.width, expanded.width);
     expect(midway.left, expanded.left);
     expect(midway.height, lessThan(expanded.height));

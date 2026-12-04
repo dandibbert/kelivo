@@ -13,6 +13,7 @@ import 'package:Kelivo/core/services/media/media_generation_runner.dart';
 import 'package:Kelivo/core/services/media/media_request.dart';
 import 'package:Kelivo/desktop/desktop_media_creation_page.dart';
 import 'package:Kelivo/desktop/hotkeys/chat_action_bus.dart';
+import 'package:Kelivo/features/chat/pages/image_viewer_page.dart';
 import 'package:Kelivo/features/chat/widgets/chat_creation_images.dart';
 import 'package:Kelivo/features/chat/widgets/timeline_projection.dart';
 import 'package:Kelivo/core/services/tools/generate_image_tool.dart';
@@ -20,6 +21,7 @@ import 'package:Kelivo/features/settings/widgets/storage_contents_list.dart';
 import 'package:Kelivo/core/services/storage/storage_usage_service.dart';
 import 'package:Kelivo/features/workspace/widgets/files/file_browser.dart';
 import 'package:Kelivo/shared/widgets/ios_tactile.dart';
+import 'package:Kelivo/shared/widgets/snackbar.dart';
 import 'package:Kelivo/features/media/pages/media_creation_page.dart';
 import 'package:Kelivo/features/media/providers/media_creation_controller.dart';
 import 'package:Kelivo/features/media/widgets/creation_composer.dart';
@@ -32,7 +34,12 @@ import 'package:Kelivo/features/media/widgets/creation_topic_card.dart';
 import 'package:Kelivo/features/media/widgets/creation_waiting_card.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show
+        PointerDeviceKind,
+        kSecondaryMouseButton,
+        kLongPressTimeout,
+        kPressTimeout;
 import 'package:super_drag_and_drop/super_drag_and_drop.dart' as drag;
 import 'package:Kelivo/features/media/widgets/creation_controls.dart';
 import 'package:Kelivo/l10n/app_localizations.dart';
@@ -66,7 +73,914 @@ final _videoProvider = ProviderConfig(
 );
 
 void main() {
+  testWidgets('GPT Image resolution choices follow the selected aspect ratio', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final modelKey = '${_provider.id}::$_model';
+    final controller = await _pumpCreationGallery(
+      tester,
+      desktop: false,
+      seedTopic: false,
+      initial: {
+        BusinessKeyRegistry.creationComposerKey: jsonEncode({
+          'image': {
+            'model': modelKey,
+            'ratio': '1:1',
+            'parameters': {
+              modelKey: {'size': '1536x1024'},
+            },
+          },
+        }),
+      },
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> tap(String label) async {
+      final choice = find.text(label);
+      await tester.ensureVisible(choice);
+      await tester.runAsync(() async {
+        await tester.tap(choice);
+        await controller.preferences.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await tap('1:1 · 1 image');
+    expect(find.text('1536x1024'), findsOneWidget);
+    expect(controller.parameters['size'], '1536x1024');
+    await tester.runAsync(() async {
+      const alternate = 'gpt-image-2.5-flare';
+      await controller.settings.setProviderConfig(
+        _provider.id,
+        _provider.copyWith(models: [_model, alternate]),
+      );
+      final original = controller.model!;
+      controller.selectModel(
+        controller.models.singleWhere((choice) => choice.spec.id == alternate),
+      );
+      controller.selectRatio('16:9');
+      controller.selectModel(original);
+      await controller.preferences.flushPendingWrites();
+    });
+    await tester.pumpAndSettle();
+    expect(controller.ratioFor(null), '16:9');
+    expect(controller.parameters.containsKey('size'), isFalse);
+    expect(find.text('1536x1024'), findsNothing);
+    await tap('4K · 3840×2160');
+    expect(controller.parameters['size'], '4K');
+    await tap('9:16');
+    expect(find.text('4K · 2160×3840'), findsOneWidget);
+    expect(find.text('1024x1024'), findsNothing);
+    await tap('1:1');
+    expect(find.textContaining('4K ·'), findsNothing);
+    expect(controller.parameters.containsKey('size'), isFalse);
+    await tap('2K · 2048×2048');
+    expect(controller.parameters['size'], '2K');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'creation options switch between formats and validate exact pixel sizes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        seedTopic: false,
+      );
+      await tester.runAsync(() async {
+        const id = 'gpt-image-2.6-sunburst';
+        await media.settings.setProviderConfig(
+          _provider.id,
+          _provider.copyWith(models: [id]),
+        );
+        media.selectModel(
+          media.models.singleWhere((choice) => choice.spec.id == id),
+        );
+        media.selectRatio('1:1');
+        await media.preferences.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final control = find.text(label).last;
+        await tester.ensureVisible(control);
+        await tester.runAsync(() async {
+          await tester.tap(control);
+          await media.preferences.flushPendingWrites();
+        });
+        await tester.pumpAndSettle();
+      }
+
+      await tap('1:1 · 1 image');
+      await tap('Extra high');
+      expect(media.parameters['quality'], 'xhigh');
+      await tap('GIF');
+      expect(find.text('GIF frames'), findsOneWidget);
+      expect(find.text('Frame duration (ms)'), findsOneWidget);
+      expect(find.text('Output compression'), findsNothing);
+      await tap('JPEG');
+      expect(find.text('Output compression'), findsOneWidget);
+      expect(find.text('GIF frames'), findsNothing);
+      await tap('Transparent');
+      expect(media.parameters['format'], 'png');
+      expect(find.text('SVG'), findsNothing);
+      await tap('Custom size');
+      expect(media.ratioFor(null), 'auto');
+      final input = find.descendant(
+        of: find.byKey(const ValueKey('customSize')),
+        matching: find.byType(EditableText),
+      );
+      await tester.showKeyboard(input);
+      Future<void> typeSize(String text) async {
+        await tester.runAsync(() async {
+          tester
+              .state<EditableTextState>(input)
+              .updateEditingValue(TextEditingValue(text: text));
+          await media.preferences.flushPendingWrites();
+        });
+        await tester.pump();
+      }
+
+      await typeSize('511x511');
+      expect(media.canSubmit(null), isFalse);
+      await typeSize('1536×864');
+      expect(media.canSubmit(null), isTrue);
+      await tester.runAsync(() async {
+        final choice = media.model!;
+        final id = choice.spec.id;
+        final provider = choice.provider;
+        await media.settings.setProviderConfig(
+          provider.id,
+          provider.copyWith(
+            modelOverrides: {
+              id: {
+                'body': [
+                  {'key': 'output_format', 'value': 'png'},
+                  {'key': 'background', 'value': 'transparent'},
+                ],
+                'media': {
+                  'maxReferences': 0,
+                  'extra': {'output_format': 'gif'},
+                },
+              },
+            },
+          ),
+        );
+        media.setParameter('background', null);
+        media.setParameter('format', null);
+        media.setParameter('customSize', '512x512');
+        media.setReferences(null, [const MediaReference('ignored.png')]);
+        expect(media.imageFormatsFor(null), ['png', 'webp']);
+        expect(
+          media.canSubmit(null),
+          isFalse,
+        ); // Transparent output defaults to PNG.
+        media.setParameter('extra', '{"background":"opaque"}');
+        expect(media.imageFormatsFor(null), contains('svg'));
+        expect(media.canSubmit(null), isTrue); // Model-level GIF default.
+        expect(
+          media.platformOptionsFor(null).map((p) => p.key),
+          contains('frame_count'),
+        );
+        media.setParameter('format', 'gif');
+        media.setParameter('extra', '{"output_format":"png"}');
+        expect(media.canSubmit(null), isFalse);
+        media.setParameter('format', null);
+        media.setParameter(
+          'extra',
+          '{"output_format":"gif","background":"opaque"}',
+        );
+        expect(media.canSubmit(null), isTrue);
+        media.setReferences(null, []);
+        await media.preferences.flushPendingWrites();
+      });
+      const banana = 'gemini-nano-banana-2.1',
+          lite = 'gemini-3.1-flash-lite-image';
+      await tester.runAsync(() async {
+        final google = ProviderConfig.defaultsFor('Gemini').copyWith(
+          id: 'gemini-fixture',
+          models: [banana, lite],
+          enabled: true,
+          apiKey: 'fixture',
+        );
+        await media.settings.setProviderConfig(google.id, google);
+        media.selectModel(
+          media.models.singleWhere((choice) => choice.spec.id == banana),
+        );
+        await media.preferences.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Output compression'), findsNothing);
+      expect(find.text('Google Search'), findsOneWidget);
+      await tap('Medium');
+      await tap('Images and text');
+      expect(media.parameters['thinkingLevel'], 'MEDIUM');
+      expect(media.parameters['responseModalities'], 'mixed');
+      await tester.runAsync(() async {
+        media.selectModel(
+          media.models.singleWhere((choice) => choice.spec.id == lite),
+        );
+        await media.preferences.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Google Search'), findsNothing);
+      expect(find.text('Medium'), findsNothing);
+      expect(media.parameters.containsKey('thinkingLevel'), isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'a reopened creation topic displays generated text and search links',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1150, 820);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _pumpCreationGallery(
+        tester,
+        desktop: true,
+        count: 1,
+        batchParameters: const {
+          '_responseNotes': {
+            '0': {
+              'text': 'A cloudless lake.',
+              'suggestions': {
+                'https://www.google.com/search?q=lake': 'Lake weather',
+              },
+              'sources': {'https://example.org/weather': 'Weather station'},
+            },
+          },
+        },
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mountain trip'));
+      await tester.pumpAndSettle();
+      expect(find.text('A cloudless lake.'), findsOneWidget);
+      expect(find.text('Lake weather'), findsOneWidget);
+      expect(find.text('Weather station'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'deleting a creation also removes its mounted legacy chat preview',
+    (tester) async {
+      final controller = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        chatMessageId: 'chat-result',
+        count: 1,
+        chatAttachments: const [
+          ImagePart(
+            uri: 'kelivo-file:///upload/old.png',
+            generationItemId: 'image-0',
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CreationFileImage), findsWidgets);
+      final original = controller.item('image-0')!.path;
+      controller.setReferences('draft', [
+        const MediaReference('/picked.png'),
+        MediaReference(original),
+      ]);
+      controller.setFrame('draft', MediaReferenceRole.firstFrame, original);
+      controller.setPlatformImage('draft', 'model', 'mask', original);
+      final relocated = controller.draftFor('draft').relinkImages({
+        original: 'new-location.png',
+      });
+      expect(relocated.references.map((ref) => (ref.path, ref.role)), [
+        ('/picked.png', MediaReferenceRole.image),
+        ('new-location.png', MediaReferenceRole.image),
+        ('new-location.png', MediaReferenceRole.firstFrame),
+      ]);
+      expect(relocated.platformImages.values, ['new-location.png']);
+      await tester.runAsync(() async {
+        await controller.runner.repository.deleteItem('image-0');
+        await controller.runner.repository.watchItems().firstWhere(
+          (items) => items.isEmpty,
+        );
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(CreationFileImage), findsNothing);
+      final draft = controller.draftFor('draft');
+      expect(draft.references.map((ref) => ref.path), ['/picked.png']);
+      expect(draft.platformImages, isEmpty);
+      expect(find.text('Image deleted from Creation'), findsOneWidget);
+    },
+  );
+
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'reuse inputs from the artwork menu in a topic (desktop=$desktop)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = desktop
+            ? const Size(1120, 760)
+            : const Size(390, 844);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final media = await _pumpCreationGallery(
+          tester,
+          desktop: desktop,
+          count: 1,
+          withReferences: true,
+          withNotifications: true,
+          batchParameters: {
+            // Older requests could set an exact size overriding the saved ratio.
+            'aspectRatio': desktop ? '9:16' : '1:1',
+            'size': desktop ? '4K' : '1536x1024',
+            'format': 'webp',
+            'output_compression': 75,
+            'count': 3,
+            'quality': 'high',
+            'extra': {'style': 'soft'},
+          },
+        );
+        media.suggestPrompt(null, 'Another draft');
+        media.suggestPrompt('topic', 'Old prompt');
+        media.setReferences('topic', [
+          MediaReference(media.item('image-0')!.path),
+        ]);
+        final previousDraft = media.draftFor('topic');
+        await tester.tap(find.text('Mountain trip').first);
+        await tester.pumpAndSettle();
+        final tile = find.byType(CreationArtworkTile);
+        final point = tester.getTopLeft(tile) + const Offset(24, 24);
+        if (desktop) {
+          await tester.runAsync(
+            () => tester.tapAt(
+              point,
+              kind: PointerDeviceKind.mouse,
+              buttons: kSecondaryMouseButton,
+            ),
+          );
+        } else {
+          await tester.runAsync(() async {
+            final touch = await tester.startGesture(point);
+            await Future<void>.delayed(kLongPressTimeout + kPressTimeout);
+            await touch.up();
+          });
+        }
+        await tester.pumpAndSettle();
+        await tester.runAsync(() => tester.tap(find.text('Reuse inputs')));
+        await tester.pumpAndSettle();
+
+        final input = find.descendant(
+          of: find.byType(CreationComposer),
+          matching: find.byType(EditableText),
+        );
+        expect(
+          tester.widget<EditableText>(input).controller.text,
+          'A wide mountain lake',
+        );
+        expect(media.imageReferences('topic').map((r) => r.path), [
+          'kelivo-file:///generations/batch/refs/0.png',
+          'kelivo-file:///generations/batch/refs/1.png',
+        ]);
+        expect(media.draftFor(null).prompt, 'Another draft');
+        expect(media.count, 3);
+        expect(media.ratioFor('topic'), desktop ? '9:16' : 'auto');
+        expect(media.parameters['size'], desktop ? '4K' : 'custom');
+        if (!desktop) expect(media.parameters['customSize'], '1536x1024');
+        expect(media.parameters['format'], 'webp');
+        expect(media.parameters['output_compression'], 75);
+        expect(media.parameters['quality'], 'high');
+        expect(media.extraParameters, {'style': 'soft'});
+        expect(media.batchesFor('topic'), hasLength(1));
+        expect(
+          find.text('One reference image could not be added to the draft.'),
+          findsOneWidget,
+        );
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Undo'));
+          await media.preferences.flushPendingWrites();
+        });
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<EditableText>(input).controller.text,
+          'Old prompt',
+        );
+        expect(media.draftFor('topic'), same(previousDraft));
+        expect(media.draftFor(null).prompt, 'Another draft');
+        expect(media.ratioFor('topic'), 'auto');
+        expect(media.count, 1);
+        expect(media.parameters, isEmpty);
+        expect(media.batchesFor('topic'), hasLength(1));
+        await tester.enterText(input, 'A wide mountain lake at sunset');
+        expect(
+          media.draftFor('topic').prompt,
+          'A wide mountain lake at sunset',
+        );
+        AppSnackBarManager().dismissAll();
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets(
+      'tapping a reference opens its image and returns to the topic (desktop=$desktop)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = desktop
+            ? const Size(1120, 760)
+            : const Size(390, 844);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        await _pumpCreationGallery(
+          tester,
+          desktop: desktop,
+          withReferences: true,
+        );
+        await tester.tap(find.text('Mountain trip').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Reference images 2'));
+        await tester.pumpAndSettle();
+        final viewer = tester.widget<ImageViewerPage>(
+          find.byType(ImageViewerPage),
+        );
+        expect(viewer.initialIndex, 1);
+        expect(viewer.images, hasLength(2));
+        Navigator.of(tester.element(find.byType(ImageViewerPage))).pop();
+        await tester.pumpAndSettle();
+        expect(find.text('A wide mountain lake'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'a video last frame offers Use as reference and hides Reuse inputs',
+    (tester) async {
+      await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        count: 1,
+        batchMode: MediaMode.video,
+      );
+      await tester.tap(find.text('All creations').hitTestable().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CreationArtworkTile));
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => tester.tap(find.byTooltip('More').hitTestable().last),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Use as reference'), findsOneWidget);
+      expect(find.text('Reuse inputs'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'deleting a reused batch removes its missing reference snapshots',
+    (tester) async {
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        count: 1,
+        withReferences: true,
+      );
+      await tester.runAsync(() async {
+        media.reuseImageSettings(null, 'batch');
+        expect(media.imageReferences(null), hasLength(2));
+        await media.deleteBatch(media.batch('batch')!);
+        await media.runner.repository.watchBatches().firstWhere(
+          (rows) => rows.isEmpty,
+        );
+        await media.preferences.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+      expect(media.draftFor(null).prompt, 'A wide mountain lake');
+      expect(media.imageReferences(null), isEmpty);
+    },
+  );
+
+  testWidgets('gallery lightbox reuses inputs with the selected image model', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final media = await _pumpCreationGallery(
+      tester,
+      desktop: false,
+      count: 1,
+      withReferences: true,
+      batchParameters: const {
+        'aspectRatio': '9:16',
+        'count': 2,
+        'size': '4K',
+        'quality': 'high',
+        'extra': {'source_only': true},
+      },
+    );
+    await tester.runAsync(() async {
+      await media.settings.setProviderConfig(
+        _provider.id,
+        _provider.copyWith(models: [_model, 'dall-e-2']),
+      );
+      media.selectModel(
+        media.models.singleWhere((choice) => choice.spec.id == 'dall-e-2'),
+      );
+      media.setMode(MediaMode.video);
+      media.suggestPrompt('topic', 'Keep the topic draft');
+      await media.preferences.flushPendingWrites();
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All creations').hitTestable().first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CreationArtworkTile));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => tester.tap(find.byTooltip('More').hitTestable().last),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.tap(find.text('Reuse inputs')));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(media.mode, MediaMode.image);
+    expect(media.model!.spec.id, 'dall-e-2');
+    expect(media.ratioFor(null), '1:1');
+    expect(media.count, 2);
+    expect(media.parameters, isEmpty);
+    expect(media.draftFor(null).prompt, 'A wide mountain lake');
+    expect(media.draftFor('topic').prompt, 'Keep the topic draft');
+    expect(
+      AppSnackBarManager().activeToasts.first.notification.onAction,
+      isNull,
+    );
+    expect(media.imageReferences(null), hasLength(2));
+    expect(media.canSubmit(null), isFalse);
+    media.setReferences(null, media.imageReferences(null).take(1).toList());
+    expect(media.canSubmit(null), isTrue);
+    AppSnackBarManager().dismissAll();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'gallery undo restores a reference-only video draft after the lightbox closes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        count: 1,
+        withNotifications: true,
+      );
+      await tester.runAsync(() async {
+        await media.settings.setProviderConfig(
+          _videoProvider.id,
+          _videoProvider,
+        );
+        media.selectCount(4);
+        media.selectRatio('3:2');
+        media.setParameter('quality', 'low');
+        media.setMode(MediaMode.video);
+        media.setFrame(
+          null,
+          MediaReferenceRole.firstFrame,
+          media.item('image-0')!.path,
+        );
+        await media.preferences.flushPendingWrites();
+      });
+      final draft = media.draftFor(null);
+      final options = media.preferences.getString(
+        BusinessKeyRegistry.creationComposerKey,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All creations').hitTestable().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CreationArtworkTile));
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => tester.tap(find.byTooltip('More').hitTestable().last),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => tester.tap(find.text('Reuse inputs')));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsNothing);
+      expect(find.text('Draft inputs replaced'), findsOneWidget);
+      expect(media.mode, MediaMode.image);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Undo'));
+        await media.preferences.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+      expect(media.mode, MediaMode.video);
+      expect(media.draftFor(null), same(draft));
+      expect(
+        media.preferences.getString(BusinessKeyRegistry.creationComposerKey),
+        options,
+      );
+      expect(media.batchesFor('topic'), hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'reuse leaves empty drafts silent and undo respects later edits',
+    (tester) async {
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: true,
+        withNotifications: true,
+      );
+      final context = tester.element(find.byType(CreationComposer));
+      final action = creationReuseSettingsAction(
+        context,
+        media,
+        media.batch('batch')!,
+        null,
+      );
+      Future<void> reuse() async {
+        await tester.runAsync(() async {
+          action.onTap();
+          await media.preferences.flushPendingWrites();
+        });
+        await tester.pumpAndSettle();
+      }
+
+      media.updatePrompt(null, '  ');
+      media.updatePrompt('topic', 'Separate topic draft');
+      await reuse();
+      expect(media.draftFor(null).prompt, 'A wide mountain lake');
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Draft inputs replaced'), findsNothing);
+
+      media.updatePrompt(null, '');
+      media.setPlatformImage(
+        null,
+        media.model!.key,
+        'mask_url',
+        media.item('image-0')!.path,
+      );
+      final previous = media.draftFor(null);
+      await reuse();
+      await tester.runAsync(() async {
+        media.selectCount(4);
+        await tester.tap(find.text('Undo'));
+        await media.preferences.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+      expect(media.draftFor(null), same(previous));
+      expect(media.count, 4);
+
+      await reuse();
+      final input = find.descendant(
+        of: find.byType(CreationComposer),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(input, 'Keep this newer edit');
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(media.draftFor(null).prompt, 'Keep this newer edit');
+      expect(media.draftFor('topic').prompt, 'Separate topic draft');
+      expect(
+        find.text('The draft has changed. Undo is no longer available.'),
+        findsOneWidget,
+      );
+      AppSnackBarManager().dismissAll();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('undo keeps later image settings and explicit mode choices', (
+    tester,
+  ) async {
+    final media = await _pumpCreationGallery(tester, desktop: false, count: 1);
+    await tester.runAsync(() async {
+      await media.settings.setProviderConfig(_videoProvider.id, _videoProvider);
+      media.setMode(MediaMode.video);
+      media.setFrame(
+        null,
+        MediaReferenceRole.firstFrame,
+        media.item('image-0')!.path,
+      );
+      final firstReuse = media.reuseImageSettings(null, 'batch');
+      media.selectCount(3);
+      expect(firstReuse.undo!(), isTrue);
+      expect(media.mode, MediaMode.video);
+      expect(media.showsFrames(null), isTrue);
+      media.setMode(MediaMode.image);
+      expect(media.count, 3);
+
+      media.setMode(MediaMode.video);
+      final secondReuse = media.reuseImageSettings(null, 'batch');
+      media.setMode(MediaMode.video);
+      media.setMode(MediaMode.image);
+      expect(secondReuse.undo!(), isTrue);
+      expect(media.mode, MediaMode.image);
+
+      media.setMode(MediaMode.video);
+      final galleryReuse = media.reuseImageSettings(null, 'batch');
+      media.reuseImageSettings('topic', 'batch');
+      expect(galleryReuse.undo!(), isTrue);
+      expect(media.mode, MediaMode.image);
+      await media.preferences.flushPendingWrites();
+    });
+    await tester.pumpAndSettle();
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'Seedance switches reference use and preserves both sets of inputs on ${desktop ? 'desktop' : 'mobile'}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = desktop
+            ? const Size(1180, 760)
+            : const Size(393, 852);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        const full = 'doubao-seedance-2-5-260628';
+        const small = 'doubao-seedance-2-0-260128';
+        final controller = await _pumpCreationGallery(
+          tester,
+          desktop: desktop,
+          seedTopic: false,
+        );
+        await tester.runAsync(() async {
+          final cfg = ProviderConfig.defaultsFor(
+            'ByteDance',
+          ).copyWith(enabled: true, models: [full, small]);
+          await controller.settings.setProviderConfig(cfg.id, cfg);
+          controller.setMode(MediaMode.video);
+          controller.selectModel(
+            controller.models.firstWhere((m) => m.spec.id == full),
+          );
+          controller.selectRatio('9:16');
+          await controller.preferences.flushPendingWrites();
+        });
+        controller.suggestPrompt(null, 'Pan slowly');
+        final refs = List.generate(10, (i) => 'ref-$i.png');
+        expect(
+          controller.addReferencePaths(null, refs),
+          CreationReferenceResult.added,
+        );
+        expect(controller.canSubmit(null), true);
+        await tester.pumpAndSettle();
+        final imageUseButton = find.byTooltip('Image use');
+        final frames = find.text('First and last frames');
+        if (desktop) {
+          final currentUse = find.descendant(
+            of: imageUseButton,
+            matching: find.text('Reference images'),
+          );
+          expect(
+            tester.getSemantics(currentUse).flagsCollection.isButton,
+            true,
+          );
+          expect(frames, findsNothing);
+          await tester.tap(imageUseButton);
+          await tester.pumpAndSettle();
+          expect(find.text('Up to 30 references'), findsOneWidget);
+        } else {
+          final params = find.textContaining('9:16 ·');
+          await tester.tap(params.first);
+          await tester.pumpAndSettle();
+          expect(find.text('Image use'), findsOneWidget);
+          expect(find.text('Extra parameters (JSON)'), findsOneWidget);
+          expect(find.text('More options'), findsNothing);
+        }
+        await tester.ensureVisible(frames.first);
+        await tester.tap(frames.first);
+        await tester.pumpAndSettle();
+        expect(controller.showsFrames(null), true);
+        expect(controller.canSubmit(null), false);
+        controller.setFrame(null, MediaReferenceRole.lastFrame, 'end.png');
+        expect(controller.canSubmit(null), false);
+        controller.addReferencePaths(null, ['start.png']);
+        expect(controller.canSubmit(null), true);
+        expect(controller.ratioFor(null), 'auto');
+        expect(controller.enhancementReferencePaths(null), [
+          'start.png',
+          'end.png',
+        ]);
+        if (desktop) {
+          expect(
+            find.descendant(of: imageUseButton, matching: frames),
+            findsOneWidget,
+          );
+          await tester.tap(imageUseButton);
+          await tester.pumpAndSettle();
+          expect(find.text('10 images kept'), findsOneWidget);
+        }
+        final references = desktop
+            ? find.text('Reference images')
+            : find.text('Reference images  10');
+        await tester.ensureVisible(references.first);
+        await tester.tap(references.first);
+        await tester.pumpAndSettle();
+        expect(controller.ratioFor(null), '9:16');
+        expect(controller.enhancementReferencePaths(null), refs);
+        if (desktop) {
+          expect(
+            find.descendant(of: imageUseButton, matching: references),
+            findsOneWidget,
+          );
+          expect(frames, findsNothing);
+        }
+        await tester.runAsync(() async {
+          controller.selectModel(
+            controller.models.firstWhere((m) => m.spec.id == small),
+          );
+          await controller.preferences.flushPendingWrites();
+        });
+        expect(controller.canSubmit(null), false);
+        controller.setReferences(
+          null,
+          controller.imageReferences(null).take(9).toList(),
+        );
+        expect(controller.canSubmit(null), true);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  test(
+    'sending a first frame keeps unsent video inputs in the topic',
+    () async {
+      const full = 'doubao-seedance-2-5-260628';
+      const firstOnly = 'doubao-seedance-1-0-pro-fast-251015';
+      final harness = await createBusinessTestHarness();
+      final settings = SettingsProvider(harness.preferences);
+      await settings.loaded;
+      final provider = ProviderConfig.defaultsFor(
+        'ByteDance',
+      ).copyWith(enabled: true, models: [full, firstOnly]);
+      await settings.setProviderConfig(provider.id, provider);
+      final dir = await Directory.systemTemp.createTemp('seedance-draft');
+      final runner = MediaGenerationRunner(
+        repository: MediaRepository(harness.database),
+        files: MediaFileStore(
+          directory: () async => Directory('${dir.path}/generations'),
+        ),
+        clientFactory: (_, _) =>
+            MockClient((_) async => http.Response('{}', 400)),
+      );
+      final media = MediaCreationController(
+        runner: runner,
+        settings: settings,
+        preferences: harness.preferences,
+      );
+      addTearDown(() async {
+        media.dispose();
+        settings.dispose();
+        await runner.shutdown();
+        runner.dispose();
+        await dir.delete(recursive: true);
+      });
+
+      final file = await File(
+        '${dir.path}/frame.png',
+      ).writeAsBytes(image.encodePng(image.Image(width: 12, height: 8)));
+      media.setMode(MediaMode.video);
+      media.selectModel(media.models.singleWhere((m) => m.spec.id == full));
+      media.addReferencePaths(null, [file.path]);
+      media.setFrame(null, MediaReferenceRole.firstFrame, file.path);
+      media.setFrame(null, MediaReferenceRole.lastFrame, file.path);
+      media.selectModel(
+        media.models.singleWhere((m) => m.spec.id == firstOnly),
+      );
+      media.updatePrompt(null, 'Pan slowly');
+
+      final topic = (await media.submit(null))!;
+      final batch = (await runner.repository.batch(
+        media.lastSubmission(topic)!,
+      ))!;
+      expect(
+        MediaReference.forBatch(batch).single.role,
+        MediaReferenceRole.firstFrame,
+      );
+      expect(media.draftFor(null).references, isEmpty);
+      expect(media.draftFor(topic).references.map((ref) => ref.role), [
+        MediaReferenceRole.image,
+        MediaReferenceRole.lastFrame,
+      ]);
+      media.selectModel(media.models.singleWhere((m) => m.spec.id == full));
+      media.showFrames(topic, false);
+      media.updatePrompt(topic, 'Use the reference image');
+      expect(await media.submit(topic), topic);
+      expect(
+        media.draftFor(topic).references.single.role,
+        MediaReferenceRole.lastFrame,
+      );
+    },
+  );
 
   test(
     'fal video form and runner enforce required end frames and accept a reference-image list',
@@ -391,6 +1305,8 @@ void main() {
       });
 
       const prompt = 'A bird perched in a garden tree';
+      controller.selectRatio('9:16');
+      controller.setParameter('size', '4K');
       controller.updatePrompt(null, prompt);
       final id = (await controller.submit(null))!;
       final topic = (await runner.repository.watchTopics().first).single;
@@ -416,6 +1332,7 @@ void main() {
         hasLength(1),
       );
       final savedBatch = batches.single;
+      expect(MediaRequest.fromBatch(savedBatch).parameters['size'], '4K');
       final imageRow = (await runner.repository.itemsForBatch(
         savedBatch.id,
       )).single;
@@ -552,6 +1469,44 @@ void main() {
         ),
         isEmpty,
       );
+      final earlierReuse = controller.reuseImageSettings(id, savedBatch.id);
+      final reuse = controller.reuseImageSettings(id, editRow.id);
+      expect(earlierReuse.undo!(), isFalse);
+      expect(reuse.skippedReferences, 0);
+      controller.updatePrompt(id, 'Make the sky blue');
+      await controller.submit(id);
+      final newId = controller.lastSubmission(id)!;
+      final regenerated = await runner.repository
+          .watchBatches()
+          .map((rows) => rows.singleWhere((row) => row.id == newId))
+          .firstWhere((row) => !row.status.isActive)
+          .timeout(const Duration(seconds: 5));
+      expect(regenerated.status, GenerationStatus.succeeded);
+      final reused = MediaRequest.fromBatch(regenerated);
+      expect(reused.prompt, 'Make the sky blue');
+      expect(reused.references.single.path, imageRow.path);
+      expect(reuse.undo!(), isFalse);
+      expect(controller.draftFor(id).prompt, isEmpty);
+      expect(editRow.prompt, 'Make the sky brighter');
+
+      final keptImage = (await runner.repository.itemsForBatch(newId)).single;
+      controller.setReferences(null, [
+        MediaReference(imageRow.path),
+        MediaReference(keptImage.path),
+      ]);
+      controller.setPlatformImage(null, _model, 'mask', imageRow.path);
+      final galleryReuse = controller.reuseImageSettings(null, savedBatch.id);
+      await controller.deleteItem(imageRow);
+      await runner.repository.watchItems().firstWhere(
+        (rows) => rows.every((row) => row.id != imageRow.id),
+      );
+      expect(galleryReuse.undo!(), isTrue);
+      expect(controller.draftFor(null).prompt, 'A separate idea');
+      expect(controller.imageReferences(null).map((ref) => ref.path), [
+        keptImage.path,
+      ]);
+      expect(controller.draftFor(null).platformImages, isEmpty);
+
       await controller.deleteTopic(id);
       expect(await runner.repository.batch(batches.single.id), isNull);
       expect(await runner.repository.itemsForBatch(batches.single.id), isEmpty);
@@ -655,6 +1610,108 @@ void main() {
       expect(tester.getRect(tile), tileBounds);
       await mouse.removePointer();
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'a gallery link reveals the prompt of a tall batch in the middle of a topic',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        count: 1,
+        laterBatches: 31,
+      );
+      final repository = media.runner.repository;
+      await tester.runAsync(() async {
+        final source = media.itemsFor('batch').single;
+        for (var i = 0; i < 12; i++) {
+          await repository.addItem(
+            source.copyWith(
+              id: 'portrait-$i',
+              batchId: 'later-18',
+              ordinal: i,
+              width: const Value(9),
+              height: const Value(16),
+            ),
+          );
+        }
+        await repository.updateBatch(
+          'later-18',
+          const GenerationBatchRowsCompanion(
+            status: Value(GenerationStatus.succeeded),
+          ),
+        );
+        await repository.watchItems().firstWhere((items) => items.length == 13);
+      });
+      await tester.pump();
+      await tester.tap(find.text('All creations').hitTestable().first);
+      await tester.pumpAndSettle();
+      final artwork = find.byWidgetPredicate(
+        (w) => w is CreationArtworkTile && w.item.batchId == 'later-18',
+      );
+      await tester.tap(artwork.hitTestable().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More').hitTestable().last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show in topic').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Study 18').hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'submitting from the start of a long topic reveals the new batch',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 700);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        count: 1,
+        laterBatches: 120,
+      );
+      await tester.tap(find.text('Mountain trip'));
+      await tester.pumpAndSettle();
+      final first = find.text('A wide mountain lake');
+      await tester.scrollUntilVisible(
+        first,
+        -600,
+        scrollable: find
+            .descendant(
+              of: find.byType(CreationTimeline),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+        maxScrolls: 150,
+      );
+      await tester.pumpAndSettle();
+      expect(first.hitTestable(), findsOneWidget);
+      await tester.runAsync(() async {
+        media.updatePrompt('topic', 'Mountain at dusk');
+        await media.submit('topic');
+        final id = media.lastSubmission('topic')!;
+        await media.runner.repository.watchBatches().firstWhere(
+          (batches) => batches.any(
+            (b) => b.id == id && b.status == GenerationStatus.failed,
+          ),
+        );
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Mountain at dusk').hitTestable(), findsOneWidget);
+      final row = find.byKey(ValueKey(media.lastSubmission('topic')!)).last;
+      expect(
+        tester.getRect(row).bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.byType(CreationComposer)).top + 1,
+        ),
+      );
     },
   );
 
@@ -1047,6 +2104,54 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets(
+    'long mobile artwork prompts leave the actions reachable on a small screen',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 480);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final prompt = List.filled(80, 'A wide mountain lake').join('\n');
+      await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        count: 1,
+        prompt: prompt,
+      );
+      await tester.tap(find.text('All creations').hitTestable().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CreationArtworkTile).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More').hitTestable().last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final heading = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text(prompt),
+      );
+      final firstAction = find.text('Show in topic').hitTestable();
+      expect(firstAction, findsOneWidget);
+      final top = tester.getTopLeft(heading);
+      await tester.dragFrom(top + const Offset(10, 12), const Offset(0, -90));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(heading).dy, lessThan(top.dy));
+      expect(firstAction, findsOneWidget);
+
+      final lastAction = find.text('Delete creation').hitTestable();
+      expect(lastAction, findsNothing);
+      await tester.drag(find.text('Copy image'), const Offset(0, -160));
+      await tester.pumpAndSettle();
+      await tester.tap(lastAction);
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
     'mobile lightbox follows a horizontal swipe and a downward dismissal',
     (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -1242,6 +2347,290 @@ void main() {
     expect(cancelled, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'mobile model picker uses available height, filters in place and drags closed',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        seedTopic: false,
+      );
+      await tester.runAsync(() async {
+        await media.settings.setProviderConfig(
+          _provider.id,
+          _provider.copyWith(
+            models: [_model, for (var i = 0; i < 80; i++) 'gpt-image-test-$i'],
+          ),
+        );
+      });
+      await tester.pumpAndSettle();
+      final current = media.model!.spec.displayName;
+      await tester.tap(find.text(current).hitTestable().last);
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      final list = find.descendant(of: sheet, matching: find.byType(ListView));
+      final title = find.text('Image models');
+      expect(tester.getSize(list).height, greaterThan(450));
+      expect(find.text('gpt-image-test-79'), findsNothing);
+      final titleTop = tester.getTopLeft(title).dy;
+      await tester.drag(list, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      expect(title.hitTestable(), findsOneWidget);
+      final search = find.descendant(
+        of: sheet,
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(search, 'gpt-image-test-79');
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(title).dy, closeTo(titleTop, 1));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 305);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(search.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(list).dy, lessThanOrEqualTo(844 - 305));
+      await tester.runAsync(() async {
+        await tester.tap(find.text('gpt-image-test-79').hitTestable().last);
+        await media.preferences.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+      expect(media.model!.spec.id, 'gpt-image-test-79');
+      expect(sheet, findsNothing);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('gpt-image-test-79').hitTestable().last);
+      await tester.pumpAndSettle();
+      final start = Offset(
+        tester.getCenter(title).dx,
+        tester.getTopLeft(title).dy - 12,
+      );
+      final drag = await tester.startGesture(start);
+      await drag.moveBy(const Offset(0, 20));
+      await tester.pump(const Duration(milliseconds: 100));
+      await drag.moveBy(const Offset(0, 24));
+      await tester.pump();
+      expect(tester.getTopLeft(title).dy, greaterThan(titleTop));
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(title.hitTestable(), findsOneWidget);
+      await tester.flingFrom(start, const Offset(0, 500), 1400);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(media.model!.spec.id, 'gpt-image-test-79');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('search and the dismiss handle survive a landscape keyboard', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(660, 410);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    final media = await _pumpCreationGallery(
+      tester,
+      desktop: false,
+      seedTopic: false,
+    );
+    await tester.runAsync(
+      () => media.settings.setProviderConfig(
+        _provider.id,
+        _provider.copyWith(
+          models: [_model, for (var i = 0; i < 15; i++) 'gpt-image-test-$i'],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text(media.model!.spec.displayName).hitTestable().last,
+    );
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    final search = find.descendant(
+      of: sheet,
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(search, 'test-1');
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 210);
+    await tester.pumpAndSettle();
+    final field = tester.widget<EditableText>(search);
+    expect(field.controller.text, 'test-1');
+    expect(field.focusNode.hasFocus, isTrue);
+    tester.view.physicalSize = const Size(667, 320);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    final title = find.text('Image models');
+    await tester.ensureVisible(title);
+    await tester.pumpAndSettle();
+    expect(title.hitTestable(at: const Alignment(0, -.9)), findsOneWidget);
+    expect(title.hitTestable(at: const Alignment(0, .9)), findsOneWidget);
+    final grip = tester.getRect(sheet).topCenter + const Offset(0, 12);
+    await tester.flingFrom(grip, const Offset(0, 180), 1400);
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final status in [GenerationStatus.failed, GenerationStatus.succeeded]) {
+    testWidgets(
+      'short topic stays at the top after a tall placeholder becomes ${status.name}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 640);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final media = await _pumpCreationGallery(
+          tester,
+          desktop: false,
+          count: 0,
+        );
+        await tester.pumpAndSettle();
+        final repo = media.runner.repository;
+        await tester.runAsync(() async {
+          await repo.updateBatch(
+            'batch',
+            const GenerationBatchRowsCompanion(
+              status: Value(GenerationStatus.running),
+              paramsJson: Value('{"aspectRatio":"9:16","count":1}'),
+            ),
+          );
+          await repo.watchBatches().firstWhere(
+            (rows) => rows.single.status.isActive,
+          );
+        });
+        await tester.pump();
+        await tester.tap(find.text('Mountain trip'));
+        for (var frame = 0; frame < 6; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(CreationTimeline), findsOneWidget);
+        await tester.runAsync(() async {
+          if (status == GenerationStatus.succeeded) {
+            final folder = await Directory.systemTemp.createTemp(
+              'creation-layout',
+            );
+            addTearDown(() => folder.delete(recursive: true));
+            final file = await File(
+              '${folder.path}/result.png',
+            ).writeAsBytes(image.encodePng(image.Image(width: 16, height: 9)));
+            await repo.addItem(
+              GenerationItemRow(
+                id: 'image',
+                batchId: 'batch',
+                ordinal: 0,
+                mode: MediaMode.image,
+                path: file.path,
+                mime: 'image/png',
+                width: 16,
+                height: 9,
+                byteSize: await file.length(),
+                favorite: false,
+                status: GenerationItemStatus.ready,
+                createdAt: DateTime.now(),
+              ),
+            );
+          }
+          await repo.updateBatch(
+            'batch',
+            GenerationBatchRowsCompanion(
+              status: Value(status),
+              errorJson: Value(
+                status == GenerationStatus.failed
+                    ? '{"kind":"invalidResponse","statusCode":402,"message":"HTTP 402"}'
+                    : null,
+              ),
+            ),
+          );
+          await repo.watchBatches().firstWhere(
+            (rows) => rows.single.status == status,
+          );
+        });
+        for (var frame = 0; frame < 6; frame++) {
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+        final top = tester.getTopLeft(find.byType(CreationTimeline)).dy;
+        final first = tester
+            .getTopLeft(find.byKey(const ValueKey('batch')).last)
+            .dy;
+        expect(first - top, closeTo(12, 1));
+        if (status == GenerationStatus.failed) {
+          expect(find.textContaining('Payment required'), findsOneWidget);
+          expect(find.textContaining('spending limit'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'collapsing the prompt after a job finishes realigns a short topic',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 700);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        count: 0,
+      );
+      final repo = media.runner.repository;
+      final prompt = List.generate(40, (i) => 'Mountain study $i').join('\n');
+      await tester.runAsync(() async {
+        await repo.updateBatch(
+          'batch',
+          GenerationBatchRowsCompanion(
+            status: const Value(GenerationStatus.running),
+            prompt: Value(prompt),
+            paramsJson: const Value('{"aspectRatio":"9:16","count":4}'),
+          ),
+        );
+        await repo.watchBatches().firstWhere(
+          (rows) => rows.single.status.isActive,
+        );
+      });
+      await tester.tap(find.text('Mountain trip'));
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final text = find.text(prompt);
+      await tester.ensureVisible(text);
+      await tester.pump();
+      await tester.tap(text);
+      await tester.pump();
+      expect(tester.widget<Text>(text).maxLines, isNull);
+      await tester.runAsync(() async {
+        await repo.updateBatch(
+          'batch',
+          const GenerationBatchRowsCompanion(
+            status: Value(GenerationStatus.failed),
+          ),
+        );
+        await repo.watchBatches().firstWhere(
+          (rows) => rows.single.status == GenerationStatus.failed,
+        );
+      });
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(text);
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(find.byType(CreationTimeline));
+      final visiblePrompt = tester.getRect(text).intersect(viewport);
+      await tester.tapAt(visiblePrompt.topLeft + const Offset(12, 12));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(text).maxLines, 2);
+      final row = find.byKey(const ValueKey('batch')).last;
+      expect(tester.getTopLeft(row).dy - viewport.top, closeTo(12, 1));
+    },
+  );
 
   for (final chat in [false, true]) {
     testWidgets(
@@ -1440,8 +2829,8 @@ void main() {
         }
         expect(images, findsNWidgets(chat ? 1 : 3));
         if (chat) {
-          final events = <CreationChatAction>[];
-          final subscription = ChatActionBus.instance.creationStream.listen(
+          final events = <ChatNavigationAction>[];
+          final subscription = ChatActionBus.instance.navigationStream.listen(
             events.add,
           );
           addTearDown(subscription.cancel);
@@ -1450,6 +2839,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('More').hitTestable().last);
           await tester.pumpAndSettle();
+          expect(find.text('Reuse inputs'), findsNothing);
           await tester.tap(find.text('Use as reference'));
           await tester.pumpAndSettle();
           expect(
@@ -1657,31 +3047,62 @@ void main() {
 Future<MediaCreationController> _pumpCreationGallery(
   WidgetTester tester, {
   required bool desktop,
+  Map<String, Object?> initial = const {},
   int count = 2,
+  MediaMode batchMode = MediaMode.image,
+  String prompt = 'A wide mountain lake',
+  Map<String, Object?> batchParameters = const {},
   Locale locale = const Locale('en'),
   bool seedTopic = true,
   String? chatMessageId,
+  List<ImagePart> chatAttachments = const [],
   int laterBatches = 0,
+  bool withReferences = false,
+  bool withNotifications = false,
 }) async {
   final (harness, settings, runner, controller, folder) = (await tester
       .runAsync(() async {
-        final harness = await BusinessTestHarness.create();
+        final harness = await BusinessTestHarness.create(initial: initial);
         final settings = SettingsProvider(harness.preferences);
         await settings.loaded;
         await settings.setProviderConfig(_provider.id, _provider);
         final repository = MediaRepository(harness.database);
-        final runner = MediaGenerationRunner(
-          repository: repository,
-          files: const MediaFileStore(),
-        );
-        await runner.initialized;
         final folder = await Directory.systemTemp.createTemp(
           'creation-gallery-test',
         );
+        final runner = MediaGenerationRunner(
+          repository: repository,
+          files: MediaFileStore(
+            directory: () async => Directory('${folder.path}/generations'),
+          ),
+          clientFactory: (_, _) => MockClient(
+            (_) async =>
+                http.Response('{"error":{"message":"Fixture response"}}', 400),
+          ),
+        );
+        await runner.initialized;
         if (seedTopic) {
           final file = await File(
             '${folder.path}/result.png',
           ).writeAsBytes(image.encodePng(image.Image(width: 30, height: 17)));
+          final refs = <MediaReference>[];
+          if (withReferences) {
+            final dir = await Directory(
+              '${folder.path}/generations/batch/refs',
+            ).create(recursive: true);
+            for (var i = 0; i < 2; i++) {
+              await file.copy('${dir.path}/$i.png');
+              refs.add(
+                MediaReference('kelivo-file:///generations/batch/refs/$i.png'),
+              );
+            }
+            refs.add(
+              const MediaReference(
+                'kelivo-file:///generations/batch/refs/removed.png',
+                unavailable: true,
+              ),
+            );
+          }
           final created = DateTime(2025, 1, 2);
           await repository.enqueue(
             GenerationBatchRowsCompanion.insert(
@@ -1692,10 +3113,10 @@ Future<MediaCreationController> _pumpCreationGallery(
               messageId: Value(chatMessageId),
               providerId: _provider.id,
               modelId: _model,
-              mode: MediaMode.image,
-              prompt: 'A wide mountain lake',
-              paramsJson: '{}',
-              referencesJson: '[]',
+              mode: batchMode,
+              prompt: prompt,
+              paramsJson: jsonEncode(batchParameters),
+              referencesJson: jsonEncode([for (final r in refs) r.toJson()]),
               status: GenerationStatus.succeeded,
               source: chatMessageId == null
                   ? GenerationSource.workbench
@@ -1755,6 +3176,17 @@ Future<MediaCreationController> _pumpCreationGallery(
         await repository.watchItems().first;
         return (harness, settings, runner, controller, folder);
       }))!;
+  if (withReferences) {
+    final previous = SandboxPathResolver.docsDir;
+    final support = SandboxPathResolver.supportDir;
+    SandboxPathResolver.debugSetDirs(docsDir: folder.path);
+    addTearDown(
+      () => SandboxPathResolver.debugSetDirs(
+        docsDir: previous,
+        supportDir: support,
+      ),
+    );
+  }
   addTearDown(() async {
     controller.dispose();
     settings.dispose();
@@ -1775,11 +3207,14 @@ Future<MediaCreationController> _pumpCreationGallery(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: locale,
+        builder: withNotifications
+            ? (_, child) => AppSnackBarOverlay(child: child!)
+            : null,
         home: chatMessageId != null
             ? Scaffold(
                 body: ChatCreationImages(
                   messageId: chatMessageId,
-                  attachments: const [],
+                  attachments: chatAttachments,
                   streaming: false,
                 ),
               )

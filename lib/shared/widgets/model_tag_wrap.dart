@@ -75,6 +75,7 @@ class ModelTagWrap extends StatelessWidget {
     final bool isEmbedding = model.type == ModelType.embedding;
     final chatLabel = l10n?.modelSelectSheetChatType ?? 'Chat';
     final embeddingLabel = l10n?.modelSelectSheetEmbeddingType ?? 'Embedding';
+    final decisionLabel = l10n?.modelTypeDecision ?? 'Decision';
     final imageTypeLabel = l10n?.modelSpecFormImageType ?? 'Image';
     final textLabel = l10n?.modelDetailSheetTextMode ?? 'Text';
     final imageLabel = l10n?.modelDetailSheetImageMode ?? 'Image';
@@ -106,6 +107,7 @@ class ModelTagWrap extends StatelessWidget {
             ModelType.embedding => embeddingLabel,
             ModelType.image => imageTypeLabel,
             ModelType.video => videoLabel,
+            ModelType.decision => decisionLabel,
             ModelType.other =>
               l10n?.providerDetailPageOtherModelsGroupTitle ?? 'Other',
             ModelType.chat => chatLabel,
@@ -119,25 +121,6 @@ class ModelTagWrap extends StatelessWidget {
       ),
     );
 
-    final bool embeddingHasNonTextMods =
-        isEmbedding && model.input.any((m) => m != Modality.text);
-    final inputMods = (isEmbedding && !embeddingHasNonTextMods)
-        ? const [Modality.text]
-        : (model.type != ModelType.embedding && model.input.isEmpty
-              ? const [Modality.text]
-              : model.input);
-    final outputMods = isEmbedding
-        ? const [Modality.text]
-        : (model.type != ModelType.embedding && model.output.isEmpty
-              ? const [Modality.text]
-              : model.output);
-
-    final inputModsUnique = LinkedHashSet<Modality>.from(
-      inputMods,
-    ).toList(growable: false);
-    final outputModsUnique = LinkedHashSet<Modality>.from(
-      outputMods,
-    ).toList(growable: false);
     String modLabel(Modality m) => switch (m) {
       Modality.text => textLabel,
       Modality.image => imageLabel,
@@ -145,8 +128,11 @@ class ModelTagWrap extends StatelessWidget {
       Modality.video => videoLabel,
       Modality.pdf => pdfLabel,
     };
-    final ioLabel =
-        '${inputModsUnique.map(modLabel).join(', ')} -> ${outputModsUnique.map(modLabel).join(', ')}';
+    final isDecision = model.type == ModelType.decision;
+    final outputs = isDecision
+        ? decisionLabel
+        : model.output.map(modLabel).join(', ');
+    final ioLabel = '${model.input.map(modLabel).join(', ')} -> $outputs';
 
     chips.add(
       Tooltip(
@@ -169,7 +155,7 @@ class ModelTagWrap extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final mod in inputModsUnique)
+                  for (final mod in model.input)
                     Padding(
                       padding: const EdgeInsets.only(right: 2),
                       child: Icon(
@@ -187,11 +173,14 @@ class ModelTagWrap extends StatelessWidget {
                         ? cs.tertiary
                         : cs.tertiary.withValues(alpha: 0.9),
                   ),
-                  for (final mod in outputModsUnique)
+                  for (final icon in [
+                    if (isDecision) LucideIcons.gitBranch,
+                    ...model.output.map(_modalityIcon),
+                  ])
                     Padding(
                       padding: const EdgeInsets.only(left: 2),
                       child: Icon(
-                        _modalityIcon(mod),
+                        icon,
                         size: 12,
                         color: isDark
                             ? cs.tertiary
@@ -354,8 +343,23 @@ class ModelCapsulesRow extends StatelessWidget {
     this.borderOpacity = 0.25,
     this.itemSpacing = 4,
     this.alignment = WrapAlignment.start,
-  });
+  }) : _mobilePicker = null;
 
+  /// Single-line, borderless badges for the model picker.
+  const ModelCapsulesRow.picker({
+    super.key,
+    required this.model,
+    required bool mobile,
+  }) : iconSize = 12,
+       pillPadding = EdgeInsets.zero,
+       bgOpacityDark = .15,
+       bgOpacityLight = .12,
+       borderOpacity = 0,
+       itemSpacing = mobile ? 3 : 4,
+       alignment = WrapAlignment.end,
+       _mobilePicker = mobile;
+
+  final bool? _mobilePicker;
   final ModelSpec model;
   final double iconSize;
   final EdgeInsets pillPadding;
@@ -364,6 +368,44 @@ class ModelCapsulesRow extends StatelessWidget {
   final double borderOpacity;
   final double itemSpacing;
   final WrapAlignment alignment;
+
+  Set<Modality> get _inputIcons => model.input.toSet()..remove(Modality.text);
+  Set<Modality> get _outputIcons => {
+    if (model.type != ModelType.embedding &&
+        model.output.contains(Modality.image))
+      Modality.image,
+    if (model.output.contains(Modality.video)) Modality.video,
+  };
+  Set<ModelAbility> get _abilityIcons => {
+    if (model.type == ModelType.chat)
+      ...model.abilities.where(
+        (ability) =>
+            ability == ModelAbility.tool || ability == ModelAbility.reasoning,
+      ),
+  };
+  double get _pickerIconWidth => _mobilePicker! ? 19 : 22;
+  double get _pickerContextPadding => _mobilePicker! ? 5 : 6;
+  String? get _contextCount {
+    final tokens = model.contextWindow;
+    if (tokens == null || model.type.isMedia) return null;
+    final count = formatTokenCount(tokens);
+    return _mobilePicker == null ? count : count.toUpperCase();
+  }
+
+  /// Natural width of the picker badges before the row scales them to fit.
+  double pickerWidth(double Function(String) measureCount) {
+    final icons =
+        _inputIcons.length + _outputIcons.length + _abilityIcons.length;
+    final count = _contextCount;
+    final badges = icons + (count == null ? 0 : 1);
+    if (badges == 0) return 0;
+    return icons * _pickerIconWidth +
+        (badges - 1) * itemSpacing +
+        (count == null ? 0 : measureCount(count) + 2 * _pickerContextPadding);
+  }
+
+  static TextStyle get pickerCountStyle =>
+      TextStyle(fontSize: 11, height: 1, fontWeight: AppFontWeights.medium);
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +423,35 @@ class ModelCapsulesRow extends StatelessWidget {
         l10n?.modelDetailSheetReasoningAbility ?? 'Reasoning';
     final contextLabel = l10n?.modelSpecFormContextWindow ?? 'Context window';
 
-    Widget pillCapsule(Widget icon, Color color) {
+    Widget pillCapsule(Widget icon, Color color, {required bool contextBadge}) {
+      if (_mobilePicker case final mobile?) {
+        final textColor = cs.onSurface.withValues(alpha: isDark ? .68 : .64);
+        final bg = contextBadge
+            ? cs.onSurface.withValues(alpha: isDark ? .07 : .055)
+            : color.withValues(
+                alpha: color == cs.primary
+                    ? (isDark ? .14 : .10)
+                    : (isDark ? .15 : .12),
+              );
+        return Container(
+          height: mobile ? 19 : 20,
+          width: contextBadge ? null : _pickerIconWidth,
+          padding: contextBadge
+              ? EdgeInsets.symmetric(horizontal: _pickerContextPadding)
+              : null,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: contextBadge
+              ? DefaultTextStyle.merge(
+                  style: TextStyle(color: textColor),
+                  child: icon,
+                )
+              : icon,
+        );
+      }
       final bg = isDark
           ? color.withValues(alpha: bgOpacityDark)
           : color.withValues(alpha: bgOpacityLight);
@@ -401,29 +471,35 @@ class ModelCapsulesRow extends StatelessWidget {
       required String label,
       required Widget icon,
       required Color color,
+      bool contextBadge = false,
     }) {
       return Tooltip(
         message: label,
         child: Semantics(
           label: label,
-          child: ExcludeSemantics(child: pillCapsule(icon, color)),
+          child: ExcludeSemantics(
+            child: pillCapsule(icon, color, contextBadge: contextBadge),
+          ),
         ),
       );
     }
 
     final caps = <Widget>[];
+    final inputs = _inputIcons;
+    final outputs = _outputIcons;
 
-    if (model.input.contains(Modality.image)) {
+    final visionColor = _mobilePicker == null ? cs.secondary : cs.tertiary;
+    if (inputs.contains(Modality.image)) {
       caps.add(
         labeledCapsule(
           label: '$inputLabel: $imageLabel',
-          icon: Icon(Lucide.Eye, size: iconSize, color: cs.secondary),
-          color: cs.secondary,
+          icon: Icon(Lucide.Eye, size: iconSize, color: visionColor),
+          color: visionColor,
         ),
       );
     }
 
-    if (model.input.contains(Modality.audio)) {
+    if (inputs.contains(Modality.audio)) {
       caps.add(
         labeledCapsule(
           label: '$inputLabel: $audioLabel',
@@ -433,7 +509,7 @@ class ModelCapsulesRow extends StatelessWidget {
       );
     }
 
-    if (model.input.contains(Modality.video)) {
+    if (inputs.contains(Modality.video)) {
       caps.add(
         labeledCapsule(
           label: '$inputLabel: $videoLabel',
@@ -443,7 +519,7 @@ class ModelCapsulesRow extends StatelessWidget {
       );
     }
 
-    if (model.input.contains(Modality.pdf)) {
+    if (inputs.contains(Modality.pdf)) {
       caps.add(
         labeledCapsule(
           label: '$inputLabel: $pdfLabel',
@@ -453,8 +529,7 @@ class ModelCapsulesRow extends StatelessWidget {
       );
     }
 
-    if (model.type != ModelType.embedding &&
-        model.output.contains(Modality.image)) {
+    if (outputs.contains(Modality.image)) {
       caps.add(
         labeledCapsule(
           label: '$outputLabel: $imageLabel',
@@ -464,7 +539,7 @@ class ModelCapsulesRow extends StatelessWidget {
       );
     }
 
-    if (model.output.contains(Modality.video)) {
+    if (outputs.contains(Modality.video)) {
       caps.add(
         labeledCapsule(
           label: '$outputLabel: $videoLabel',
@@ -474,69 +549,70 @@ class ModelCapsulesRow extends StatelessWidget {
       );
     }
 
-    if (model.type == ModelType.chat) {
-      final uniqueAbilities = LinkedHashSet<ModelAbility>.from(model.abilities);
-      for (final ab in uniqueAbilities) {
-        switch (ab) {
-          case ModelAbility.tool:
-            caps.add(
-              labeledCapsule(
-                label: toolsLabel,
-                icon: Icon(Lucide.Hammer, size: iconSize, color: cs.primary),
-                color: cs.primary,
-              ),
-            );
-          case ModelAbility.reasoning:
-            caps.add(
-              labeledCapsule(
-                label: reasoningLabel,
-                icon: SvgPicture.asset(
-                  'assets/icons/deepthink.svg',
-                  width: iconSize,
-                  height: iconSize,
-                  colorFilter: ColorFilter.mode(cs.secondary, BlendMode.srcIn),
-                  errorBuilder: (_, __, ___) {
-                    if (kDebugMode) {
-                      debugPrint(
-                        '[ModelTagWrap] Failed to load assets/icons/deepthink.svg',
-                      );
-                    }
-                    return Icon(
-                      Lucide.Brain,
-                      size: iconSize,
-                      color: cs.secondary,
+    for (final ab in _abilityIcons) {
+      switch (ab) {
+        case ModelAbility.tool:
+          caps.add(
+            labeledCapsule(
+              label: toolsLabel,
+              icon: Icon(Lucide.Hammer, size: iconSize, color: cs.primary),
+              color: cs.primary,
+            ),
+          );
+        case ModelAbility.reasoning:
+          caps.insert(
+            _mobilePicker == null ? caps.length : 0,
+            labeledCapsule(
+              label: reasoningLabel,
+              icon: SvgPicture.asset(
+                'assets/icons/deepthink.svg',
+                width: iconSize,
+                height: iconSize,
+                colorFilter: ColorFilter.mode(cs.secondary, BlendMode.srcIn),
+                errorBuilder: (_, __, ___) {
+                  if (kDebugMode) {
+                    debugPrint(
+                      '[ModelTagWrap] Failed to load assets/icons/deepthink.svg',
                     );
-                  },
-                  placeholderBuilder: (_) {
-                    return Icon(
-                      Lucide.Brain,
-                      size: iconSize,
-                      color: cs.secondary,
-                    );
-                  },
-                ),
-                color: cs.secondary,
+                  }
+                  return Icon(
+                    Lucide.Brain,
+                    size: iconSize,
+                    color: cs.secondary,
+                  );
+                },
+                placeholderBuilder: (_) {
+                  return Icon(
+                    Lucide.Brain,
+                    size: iconSize,
+                    color: cs.secondary,
+                  );
+                },
               ),
-            );
-          case ModelAbility.structuredOutput:
-            break;
-        }
+              color: cs.secondary,
+            ),
+          );
+        case ModelAbility.structuredOutput:
+          break;
       }
     }
 
-    final contextWindow = model.contextWindow;
-    if (contextWindow != null && !model.type.isMedia) {
+    final count = _contextCount;
+    if (count != null) {
       caps.add(
         labeledCapsule(
           label: contextLabel,
+          contextBadge: true,
           icon: Text(
-            formatTokenCount(contextWindow),
-            style: TextStyle(
-              fontSize: iconSize,
-              height: 1,
-              color: cs.onSurface.withValues(alpha: 0.82),
-              fontWeight: AppFontWeights.medium,
-            ),
+            count,
+            style: _mobilePicker != null
+                ? pickerCountStyle
+                : TextStyle(
+                    fontSize: iconSize,
+                    height: 1,
+                    color: cs.onSurface.withValues(alpha: .82),
+                    fontWeight: AppFontWeights.medium,
+                  ),
           ),
           color: cs.onSurface,
         ),
@@ -545,6 +621,13 @@ class ModelCapsulesRow extends StatelessWidget {
 
     if (caps.isEmpty) return const SizedBox.shrink();
 
+    if (_mobilePicker != null) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: itemSpacing,
+        children: caps,
+      );
+    }
     return Wrap(
       spacing: itemSpacing,
       runSpacing: itemSpacing,

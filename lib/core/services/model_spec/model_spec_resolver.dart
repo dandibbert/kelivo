@@ -246,7 +246,12 @@ class ModelSpecResolver {
     final vendor = VendorDefaults.forProvider(cfg, modelId: upstreamId);
     final sources = <ModelSpecField, SpecSource>{};
 
+    final catalogOutputs =
+        upstreamMetadata?.catalogOutputs ?? keyMetadata?.catalogOutputs;
     final type = _resolveType(
+      catalogOutputs: catalogOutputs,
+      mediaProtocol:
+          upstreamMetadata?.mediaProtocol ?? keyMetadata?.mediaProtocol,
       id: upstreamId,
       guess: guess,
       match: match,
@@ -258,12 +263,18 @@ class ModelSpecResolver {
       field: ModelSpecField.input,
       sources: sources,
     );
-    final output = _resolveModalities(
+    var output = _resolveModalities(
       catalogValues: match?.model.outputModalities,
       guessValues: guess.output,
       field: ModelSpecField.output,
       sources: sources,
     );
+    if (type == ModelType.chat &&
+        catalogOutputs?.image == true &&
+        !output.contains(Modality.image)) {
+      output = {...output, Modality.text, Modality.image}.toList();
+      sources[ModelSpecField.output] = SpecSource.vendor;
+    }
     final abilities = _resolveAbilities(
       match: match,
       guess: guess,
@@ -305,7 +316,12 @@ class ModelSpecResolver {
     );
     final pricing = _pick<ModelPricing>(
       vendor: upstreamMetadata?.pricing ?? keyMetadata?.pricing,
-      catalog: _catalogPricing(match),
+      catalog:
+          _catalogPricing(match) ??
+          _listPricing(_catalog.listPrice(upstreamId)) ??
+          (upstreamId != modelKey
+              ? _listPricing(_catalog.listPrice(modelKey))
+              : null),
       field: ModelSpecField.pricing,
       sources: sources,
     );
@@ -532,14 +548,37 @@ class ModelSpecResolver {
   }
 
   static ModelType _resolveType({
+    required ModelListOutputs? catalogOutputs,
+    required TokenDanceMediaProtocol? mediaProtocol,
     required String id,
     required ModelGuess guess,
     required CatalogMatch? match,
     required Map<ModelSpecField, SpecSource> sources,
   }) {
+    if (catalogOutputs != null) {
+      sources[ModelSpecField.type] = SpecSource.vendor;
+      if (catalogOutputs.text) return ModelType.chat;
+      if (catalogOutputs.embedding) return ModelType.embedding;
+      if (catalogOutputs.decision && !catalogOutputs.video) {
+        return ModelType.decision;
+      }
+      if (!catalogOutputs.decision &&
+          mediaProtocol != TokenDanceMediaProtocol.unsupported) {
+        if (catalogOutputs.video) return ModelType.video;
+        if (catalogOutputs.image) return ModelType.image;
+      }
+    }
     if (match != null) {
       final outs = match.model.outputModalities;
       sources[ModelSpecField.type] = SpecSource.catalog;
+      if (!outs.contains('text') &&
+          (outs.contains('embeddings') || outs.contains('embedding'))) {
+        return ModelType.embedding;
+      }
+      if (!outs.contains('text') &&
+          (outs.contains('decisions') || outs.contains('decision'))) {
+        return ModelType.decision;
+      }
       if (outs.contains('video') &&
           !outs.contains('text') &&
           (guess.type == ModelType.chat || guess.type == ModelType.video)) {
@@ -922,10 +961,12 @@ class ModelSpecResolver {
     return null;
   }
 
-  static ModelPricing? _catalogPricing(CatalogMatch? match) {
-    if (match == null || match.inferred) return null;
-    final model = match.model;
-    if (model.costInput == null && model.costOutput == null) {
+  static ModelPricing? _catalogPricing(CatalogMatch? match) =>
+      match == null || match.inferred ? null : _listPricing(match.model);
+
+  static ModelPricing? _listPricing(CatalogModel? model) {
+    if (model == null ||
+        (model.costInput == null && model.costOutput == null)) {
       return null;
     }
     return ModelPricing(
